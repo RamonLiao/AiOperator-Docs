@@ -1,0 +1,17 @@
+# 產物（build.py／build_site.py 每次重建）
+site/
+site-publish/
+*.pdf
+*.docx
+!build-spec/reference.docx
+*.zip
+__pycache__/
+.DS_Store
+# 本機設定、金鑰
+*.pem
+*.env
+.env*
+*.conf
+# AI 工具設定不進 repo
+CLAUDE.md
+.claude/

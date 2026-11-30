@@ -1,0 +1,114 @@
+"""documents 站入門層（v1.9）：分流首頁、修訂紀錄、入門頁、kit 下載、無死連結、參考手冊內容不變。"""
+import glob, hashlib, html, json, os, re, sys, tempfile, unittest, zipfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DOCS = os.path.dirname(HERE)
+sys.path.insert(0, HERE)
+import build_site  # noqa: E402
+
+REF_HASH = os.path.join(HERE, "testdata", "ref-hash.json")
+
+
+def article(s):
+    """參考手冊頁只比內文：crumb 之後、pager 之前（導覽分組名、上一章／下一章會變）。"""
+    m = re.search(r'<div class="crumb">.*?</div>\n(.*)<div class="pager">', s, flags=re.S)
+    return m.group(1)
+
+
+def ref_hashes(site):
+    out = {}
+    for p in sorted(glob.glob(os.path.join(site, "ch[0-9]*.html")) + glob.glob(os.path.join(site, "appendix-*.html"))):
+        out[os.path.basename(p)] = hashlib.sha256(article(open(p, encoding="utf-8").read()).encode()).hexdigest()
+    return out
+
+
+def dead_links(root):
+    bad = []
+    pages = {}
+    for p in glob.glob(os.path.join(root, "**", "*.html"), recursive=True):
+        pages[os.path.abspath(p)] = open(p, encoding="utf-8").read()
+    for p, s in pages.items():
+        for href in re.findall(r'\bhref="([^"]+)"', s):
+            if re.match(r"[a-z]+:|//", href) or href.startswith("#") and len(href) == 1:
+                continue
+            path, _, frag = href.partition("#")
+            tgt = os.path.normpath(os.path.join(os.path.dirname(p), html.unescape(path))) if path else p
+            if not os.path.exists(tgt):
+                bad.append(f"{os.path.relpath(p, root)} → {href}")
+            elif frag and tgt.endswith(".html") and f'id="{frag}"' not in pages.get(tgt, ""):
+                bad.append(f"{os.path.relpath(p, root)} → {href}（錨點不存在）")
+    return bad
+
+
+class BuildSite(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.kit = os.path.join(cls.tmp.name, "web66-skill-kit.zip")
+        with zipfile.ZipFile(cls.kit, "w") as z:
+            z.writestr("web66-skill-kit/VERSION", "9.9.9\n")
+            z.writestr("web66-skill-kit/README.md", "x")
+        cls.site = os.path.join(cls.tmp.name, "site")
+        cls.pub = os.path.join(cls.tmp.name, "site-publish")
+        build_site.main(out=cls.site, kit_zip=cls.kit)
+        build_site.publish_layout("documents", out=cls.site, pub=cls.pub)
+        cls.read = lambda self, f: open(os.path.join(self.site, f), encoding="utf-8").read()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def test_index_routes(self):
+        s = self.read("index.html")
+        self.assertIn('href="internal-flow.html"', s)
+        self.assertIn('href="external-flow.html"', s)
+        self.assertNotIn("v1.5.1 更正", s)
+
+    def test_changelog_has_history(self):
+        s = self.read("changelog.html")
+        self.assertIn("v1.8（驗收工具 kit 1.33.0）", s)
+        self.assertIn("v1.5.1 更正", s)
+        self.assertIn("v1.9", s)
+
+    def test_nav_groups_order(self):
+        groups = re.findall(r'<div class="nav-grp">(.*?)</div>', self.read("index.html"))
+        self.assertEqual(groups, ["開始", "平台內項目", "外部服務接入", "參考手冊", "附錄", "資源"])
+
+    def test_onboarding_pages_exist(self):
+        for md in glob.glob(os.path.join(DOCS, "入門", "*.md")):
+            slug = re.search(r"^slug:\s*(\S+)", open(md, encoding="utf-8").read(), flags=re.M).group(1)
+            self.assertTrue(os.path.exists(os.path.join(self.site, slug + ".html")), slug)
+
+    def test_kit_zip_download(self):
+        self.assertTrue(os.path.exists(os.path.join(self.site, "downloads", "web66-skill-kit-9.9.9.zip")))
+        self.assertIn('href="downloads/web66-skill-kit-9.9.9.zip"', self.read("downloads.html"))
+
+    def test_no_dead_links(self):
+        self.assertEqual(dead_links(self.site), [])
+
+    def test_publish_no_dead_links(self):
+        self.assertEqual(dead_links(self.pub), [])
+
+    def test_search_has_onboarding(self):
+        idx = open(os.path.join(self.site, "assets", "search-index.js"), encoding="utf-8").read()
+        self.assertIn("內部項目上架流程", idx)
+        self.assertIn("外部服務接入上架 SOP", idx)
+
+    def test_default_kit_zip_must_match_repo_version(self):
+        """站上 kit 必須是 KIT_VERSION 指定的版本；版本不符（文件沒跟上 kit）要擋下，不能上架。"""
+        orig = build_site.find_kit_zip
+        build_site.find_kit_zip = lambda: self.kit          # VERSION 9.9.9 ≠ repo kit/VERSION
+        try:
+            with self.assertRaises(SystemExit) as cm:
+                build_site.main(out=os.path.join(self.tmp.name, "site-stale"))
+            self.assertIn("KIT_VERSION", str(cm.exception))
+        finally:
+            build_site.find_kit_zip = orig
+
+    def test_reference_unchanged(self):
+        want = json.load(open(REF_HASH, encoding="utf-8"))
+        self.assertEqual(ref_hashes(self.site), want)
+
+
+if __name__ == "__main__":
+    unittest.main()

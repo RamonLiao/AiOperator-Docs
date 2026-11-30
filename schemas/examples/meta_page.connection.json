@@ -1,0 +1,19 @@
+{
+  "schema_version": 1,
+  "connector": "meta_page",
+  "display_name": "Facebook 粉絲專頁",
+  "auth_type": "oauth2",
+  "permissions_needed": ["讀取粉專基本資料", "發佈粉專貼文", "讀取貼文成效"],
+  "oauth": {"scopes": ["pages_show_list", "pages_manage_posts", "pages_read_engagement", "read_insights"]},
+  "setup_steps": [
+    {"title": "確認管理權限", "body": "請用擁有該粉專「完整管理權限」的 Facebook 帳號操作。"},
+    {"title": "按下授權", "body": "點「連結 Facebook」，在跳出的視窗勾選要讓我們管理的粉專，並同意權限。"},
+    {"title": "選擇可用的粉專", "body": "授權完成後，勾選要開放給項目使用的粉專，可以複選。"}
+  ],
+  "fields": [],
+  "post_auth": [
+    {"key": "page_ids", "label": "可使用的粉專", "type": "remote_select", "secret": false, "required": true, "source_op": "list_pages", "multiple": true}
+  ],
+  "test": {"op": "list_pages", "success_hint": "已成功讀取粉專清單"},
+  "rotation": {"expires_in_days": 60, "remind_before_days": 7}
+}

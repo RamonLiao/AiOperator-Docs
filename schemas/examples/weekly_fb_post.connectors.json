@@ -1,0 +1,9 @@
+{
+  "connectors": [
+    {"id": "photos", "connector": "gdrive", "mode": "fetch", "ops": ["files"],
+     "purpose": "讀取客戶指定資料夾中本週的貼文圖片與文案", "into": "photos",
+     "settings": [{"key": "folder_id", "label": "貼文素材資料夾", "type": "remote_select", "required": true, "source_op": "list_folders", "help": "每週把文案與圖片放進這個資料夾"}]},
+    {"id": "fb", "connector": "meta_page", "mode": "action", "ops": ["post"], "purpose": "每週發佈一則粉專貼文",
+     "settings": [{"key": "page_id", "label": "要發文的粉專", "type": "remote_select", "required": true, "source_op": "list_pages"}]}
+  ]
+}

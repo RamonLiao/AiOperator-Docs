@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "connection-setup.v1.schema.json",
+  "title": "連接器權限設定",
+  "description": "描述一個連接器需要企業用戶提供哪些權限與設定。平台依此動態產生設定畫面，並把機密欄位存入憑證保管系統。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "connector", "display_name", "auth_type", "permissions_needed", "setup_steps", "fields", "test"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "connector": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$", "description": "連接器 id"},
+    "display_name": {"type": "string", "minLength": 1, "maxLength": 30},
+    "auth_type": {
+      "enum": ["oauth2", "api_key", "basic_auth", "database_user_password", "service_account_json", "certificate", "webhook_secret"],
+      "description": "對應憑證保管系統的憑證類型"
+    },
+    "permissions_needed": {
+      "type": "array", "minItems": 1, "maxItems": 10,
+      "items": {"type": "string", "minLength": 1, "maxLength": 40},
+      "description": "給企業用戶看的「需要哪些權限」，用白話寫，例如「讀取訂單」"
+    },
+    "oauth": {
+      "type": "object", "additionalProperties": false, "required": ["scopes"],
+      "properties": {"scopes": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}}}
+    },
+    "setup_steps": {
+      "type": "array", "minItems": 1, "maxItems": 10,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["title", "body"],
+        "properties": {
+          "title": {"type": "string", "minLength": 1, "maxLength": 30},
+          "body": {"type": "string", "minLength": 1, "maxLength": 300},
+          "link": {"type": "string", "pattern": "^https://"},
+          "image": {"type": "string", "pattern": "^setup/[A-Za-z0-9_\\-]+\\.(png|jpg)$"}
+        }
+      }
+    },
+    "fields": {"type": "array", "maxItems": 12, "items": {"$ref": "#/$defs/field"}},
+    "post_auth": {
+      "type": "array", "maxItems": 5,
+      "items": {"allOf": [{"$ref": "#/$defs/field"}, {"properties": {"type": {"const": "remote_select"}, "secret": {"const": false}}}]},
+      "description": "授權完成後才出現的選擇欄位，例如選擇要發文的粉專"
+    },
+    "test": {
+      "type": "object", "additionalProperties": false, "required": ["op"],
+      "properties": {
+        "op": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$"},
+        "success_hint": {"type": "string", "maxLength": 60}
+      }
+    },
+    "rotation": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "expires_in_days": {"type": "integer", "minimum": 1, "maximum": 3650},
+        "remind_before_days": {"type": "integer", "minimum": 1, "maximum": 90}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"auth_type": {"const": "oauth2"}}},
+      "then": {"required": ["oauth"], "properties": {"fields": {"maxItems": 0}}},
+      "else": {"not": {"required": ["oauth"]}, "properties": {"fields": {"minItems": 1, "contains": {"required": ["secret"], "properties": {"secret": {"const": true}}}}, "post_auth": {"maxItems": 0}}}
+    }
+  ],
+  "$defs": {
+    "field": {
+      "type": "object", "additionalProperties": false,
+      "required": ["key", "label", "type", "secret", "required"],
+      "properties": {
+        "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 20},
+        "type": {"enum": ["text", "url", "email", "number", "password", "secret_textarea", "select", "file", "checkbox", "remote_select"]},
+        "secret": {"type": "boolean"},
+        "required": {"type": "boolean"},
+        "help": {"type": "string", "maxLength": 200},
+        "placeholder": {"type": "string", "maxLength": 60},
+        "pattern": {"type": "string", "maxLength": 200},
+        "min_length": {"type": "integer", "minimum": 0},
+        "max_length": {"type": "integer", "minimum": 1, "maximum": 20000},
+        "options": {
+          "type": "array", "minItems": 1, "maxItems": 50,
+          "items": {"type": "object", "additionalProperties": false, "required": ["value", "label"],
+                    "properties": {"value": {"type": "string"}, "label": {"type": "string", "maxLength": 30}}}
+        },
+        "accept": {"type": "array", "minItems": 1, "items": {"enum": [".json", ".p12", ".pfx", ".pem", ".crt", ".key"]}},
+        "max_bytes": {"type": "integer", "minimum": 1, "maximum": 1048576},
+        "allowed_domains": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^(\\*\\.)?[a-z0-9-]+(\\.[a-z0-9-]+)+$"}},
+        "source_op": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$"},
+        "multiple": {"type": "boolean"},
+        "default": {}
+      },
+      "allOf": [
+        {"if": {"properties": {"type": {"enum": ["password", "secret_textarea", "file"]}}}, "then": {"properties": {"secret": {"const": true}}}},
+        {"if": {"properties": {"type": {"enum": ["url", "email", "select", "checkbox", "remote_select", "number"]}}}, "then": {"properties": {"secret": {"const": false}}}},
+        {"if": {"properties": {"secret": {"const": true}}}, "then": {"not": {"required": ["default"]}}},
+        {"if": {"properties": {"type": {"const": "select"}}}, "then": {"required": ["options"]}},
+        {"if": {"properties": {"type": {"const": "url"}}}, "then": {"required": ["allowed_domains"]}},
+        {"if": {"properties": {"type": {"const": "file"}}}, "then": {"required": ["accept", "max_bytes"]}},
+        {"if": {"properties": {"type": {"const": "remote_select"}}}, "then": {"required": ["source_op"]}}
+      ]
+    }
+  }
+}

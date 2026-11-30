@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "connectors.v2.schema.json",
+  "title": "項目連接器宣告",
+  "description": "項目宣告要用哪些連接器、做什麼、啟用時要企業用戶設定什麼。settings 一律不得是機密；機密由連接器權限設定（connection-setup）收集。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["connectors"],
+  "properties": {
+    "connectors": {
+      "type": "array", "minItems": 1, "maxItems": 10,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "connector", "mode", "ops", "purpose"],
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,29}$"},
+          "connector": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$"},
+          "mode": {"enum": ["fetch", "tool", "action"]},
+          "ops": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$"}},
+          "purpose": {"type": "string", "minLength": 1, "maxLength": 60},
+          "into": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,29}$"},
+          "window": {"enum": ["period", "since_last_run", "all"]},
+          "limit": {"type": "integer", "minimum": 1},
+          "settings": {
+            "type": "array", "maxItems": 8,
+            "items": {
+              "type": "object", "additionalProperties": false,
+              "required": ["key", "label", "type", "required"],
+              "properties": {
+                "key": {"type": "string", "pattern": "^[a-z][a-z0-9_]{0,39}$"},
+                "label": {"type": "string", "minLength": 1, "maxLength": 20},
+                "type": {"enum": ["text", "number", "select", "checkbox", "remote_select"]},
+                "required": {"type": "boolean"},
+                "help": {"type": "string", "maxLength": 200},
+                "placeholder": {"type": "string", "maxLength": 60},
+                "pattern": {"type": "string", "maxLength": 200},
+                "options": {
+                  "type": "array", "minItems": 1, "maxItems": 50,
+                  "items": {"type": "object", "additionalProperties": false, "required": ["value", "label"],
+                            "properties": {"value": {"type": "string"}, "label": {"type": "string", "maxLength": 30}}}
+                },
+                "source_op": {"type": "string", "pattern": "^[a-z][a-z0-9_]{1,39}$"},
+                "multiple": {"type": "boolean"},
+                "default": {}
+              },
+              "allOf": [
+                {"if": {"properties": {"type": {"const": "select"}}}, "then": {"required": ["options"]}},
+                {"if": {"properties": {"type": {"const": "remote_select"}}}, "then": {"required": ["source_op"]}}
+              ]
+            }
+          }
+        },
+        "allOf": [
+          {"if": {"properties": {"mode": {"const": "fetch"}}}, "then": {"required": ["into"], "properties": {"ops": {"maxItems": 1}}},
+           "else": {"not": {"anyOf": [{"required": ["into"]}, {"required": ["window"]}, {"required": ["limit"]}]}}}
+        ]
+      }
+    }
+  }
+}

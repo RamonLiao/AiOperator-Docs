@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "connector": "acme_erp",
+  "display_name": "ACME 雲端 ERP",
+  "auth_type": "api_key",
+  "permissions_needed": ["讀取訂單", "讀取庫存"],
+  "setup_steps": [
+    {"title": "登入 ERP 後台", "body": "以系統管理員身分登入 ACME ERP。", "link": "https://www.acme-erp.example.com/login"},
+    {"title": "建立唯讀金鑰", "body": "進入「設定 → API 金鑰 → 新增」，權限只勾「訂單：讀取」「庫存：讀取」，有效期限選一年。", "image": "setup/acme_step2.png"},
+    {"title": "貼上金鑰", "body": "複製產生的金鑰，貼到下方欄位。金鑰只會顯示一次，請勿另存。"}
+  ],
+  "fields": [
+    {"key": "base_url", "label": "ERP 網址", "type": "url", "secret": false, "required": true,
+     "placeholder": "https://yourcompany.acme-erp.example.com", "allowed_domains": ["*.acme-erp.example.com"]},
+    {"key": "company_code", "label": "公司代號", "type": "text", "secret": false, "required": true, "pattern": "^[A-Z0-9]{4,10}$", "help": "登入後右上角顯示的代號"},
+    {"key": "api_key", "label": "API 金鑰", "type": "password", "secret": true, "required": true, "min_length": 32, "max_length": 128}
+  ],
+  "test": {"op": "ping", "success_hint": "已連上 ERP 並讀到公司名稱"},
+  "rotation": {"expires_in_days": 365, "remind_before_days": 14}
+}
