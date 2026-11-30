@@ -26,3 +26,7 @@ cd build-spec && python3 -m unittest test_build_site test_onboarding_claims
 kit 升版時：先確認 `入門/第一個項目.md` 仍符合新版 kit，再改 `KIT_VERSION`；`test_onboarding_claims` 會對該版 kit 核對教學裡的指令。
 
 部署：`bash build-spec/deploy-docs-s3.sh`，部署目標從 repo 外的設定檔讀（見腳本開頭）。
+
+## 授權
+
+文件（Markdown、`schemas/`、產出的網站／PDF／Word）採 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)：可轉載、改作，須標示出處。`build-spec/` 的腳本採 MIT。全文見 [LICENSE](LICENSE)。
