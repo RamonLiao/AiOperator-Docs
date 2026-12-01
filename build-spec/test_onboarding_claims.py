@@ -32,7 +32,7 @@ class OnboardingClaims(unittest.TestCase):
         cls.tmp.cleanup()
 
     def test_help_parsed(self):
-        self.assertTrue({"init", "check", "test", "evidence", "judge", "certify", "package", "status"} <= self.subcmds, self.subcmds)
+        self.assertTrue({"init", "check", "test", "evidence", "judge", "certify", "package", "status", "fixture-gen"} <= self.subcmds, self.subcmds)
 
     def test_subcommands_exist(self):
         used = set(re.findall(r"run_kit\.py ([\w-]+)", self.md))
@@ -49,6 +49,17 @@ class OnboardingClaims(unittest.TestCase):
                 self.assertTrue(os.path.exists(os.path.join(self.kit, name)), name)
         for p in re.findall(r"`(範本/[^`]+)`", self.md):
             self.assertTrue(os.path.exists(os.path.join(self.kit, p)), p)
+
+    def test_flags_after_dir(self):
+        """kit 的旗標解析會吞掉緊接的非 -- 字串：旗標放在目錄前，目錄就被吃掉。"""
+        self.assertEqual(re.findall(r"run_kit\.py [\w-]+ --[\w-]+", self.md), [])
+
+    def test_evidence_page_order(self):
+        with open(os.path.join(DOCS, "入門", "存證與發證.md"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn("另一個 agent", page)
+        self.assertIn("工具版", page)
+        self.assertLess(page.index("不呼叫"), page.index("工具版"))
 
 
 if __name__ == "__main__":
