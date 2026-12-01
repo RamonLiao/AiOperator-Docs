@@ -70,6 +70,15 @@ class BuildSite(unittest.TestCase):
         self.assertIn("v1.5.1 更正", s)
         self.assertIn("v1.9", s)
 
+    def test_changelog_has_appendix_h(self):
+        """舊附錄 H（修訂對照）搬到修訂紀錄頁：頁內要有 H.1 與原第一列，不再有獨立附錄頁，主文不留「附錄 H」。"""
+        s = self.read("changelog.html")
+        self.assertIn("H.1 v1.8", s)
+        self.assertIn("user_inputs[].upload", s)
+        self.assertFalse(os.path.exists(os.path.join(self.site, "appendix-h.html")))
+        main_md = open(os.path.join(DOCS, build_site.MAIN + ".md"), encoding="utf-8").read()
+        self.assertNotIn("附錄 H", main_md)
+
     def test_nav_groups_order(self):
         groups = re.findall(r'<div class="nav-grp">(.*?)</div>', self.read("index.html"))
         self.assertEqual(groups, ["開始", "平台內項目", "外部服務接入", "參考手冊", "附錄", "資源"])

@@ -353,8 +353,11 @@ def main(out=OUT, kit_zip=None):
                   f'<div class="cards">{cards_html(routes)}</div>'
                   f'<h2 id="more">其他文件</h2><div class="cards">{cards_html(more)}</div>'
                   f'<h2 id="about">關於參考手冊</h2><p class="meta">{cover.get("title", "")}　{cover.get("meta", "")}</p>{linker(wrap_tables(about))}')
+    # 舊版附錄 H（修訂對照）搬到修訂紀錄頁，接在版本說明之後
+    appendix_h = md2html(open(os.path.join(DOCS, "修訂對照.md"), encoding="utf-8").read())
     changelog_body = (f'<h1 class="title">修訂紀錄</h1><p class="lede">參考手冊（{html.escape(strip_tags(cover.get("title", "")))}）各版本的變更，新的在上。</p>'
-                      f'{linker(wrap_tables(notes))}')
+                      f'{linker(wrap_tables(notes))}'
+                      f'{linker(wrap_tables(appendix_h))}')
 
     quick_body = (f'<h1 class="title">架構總覽</h1><p class="lede">{qcover.get("sub", "")}</p>'
                   f'<p class="meta">{qcover.get("meta", "")}</p>{linker(wrap_tables(quick_frag))}')
