@@ -83,6 +83,18 @@ class BuildSite(unittest.TestCase):
         groups = re.findall(r'<div class="nav-grp">(.*?)</div>', self.read("index.html"))
         self.assertEqual(groups, ["開始", "平台內項目", "外部服務接入", "參考手冊", "附錄", "資源"])
 
+    def test_index_start_card_first(self):
+        """帶著點子的人先看到「從這裡開始」：入口卡要排在分流卡（internal-flow）之前。"""
+        s = article(self.read("index.html"))  # 只看內文：側欄導覽本來就有這些連結，會讓測試空轉
+        self.assertIn('href="start.html"', s)
+        self.assertLess(s.index('href="start.html"'), s.index('href="internal-flow.html"'))
+
+    def test_nav_start_group(self):
+        s = self.read("index.html")
+        grp = re.search(r'<div class="nav-grp">開始</div>(.*?)<div class="nav-grp">', s, flags=re.S).group(1)
+        self.assertEqual(re.findall(r'href="([^"]+)"', grp),
+                         ["index.html", "start.html", "quickstart.html", "changelog.html"])
+
     def test_onboarding_pages_exist(self):
         for md in glob.glob(os.path.join(DOCS, "入門", "*.md")):
             slug = re.search(r"^slug:\s*(\S+)", open(md, encoding="utf-8").read(), flags=re.M).group(1)

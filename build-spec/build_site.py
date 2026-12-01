@@ -15,7 +15,7 @@ OUT = os.path.join(DOCS, "site")
 MARK = ".generated-by-build_site"  # 只刪自己產的 site/，避免誤刪同名資料夾
 MAIN, QUICK = "項目開發規格-承包商版", "項目開發規格-簡化版"
 ONBOARD_DIR = os.path.join(DOCS, "入門")
-ONBOARD_GROUPS = ("平台內項目", "外部服務接入")
+ONBOARD_GROUPS = ("開始", "平台內項目", "外部服務接入")
 SITE_NAME = "AI 營運官開發者文件"
 
 CN = {c: i for i, c in enumerate("零一二三四五六七八九十")}
@@ -348,8 +348,12 @@ def main(out=OUT, kit_zip=None):
     # 前言拆兩半：版本說明（blockquote）→ 修訂紀錄頁；其餘（適用範圍、與《交件須知》的關係）留首頁
     notes = "".join(re.findall(r"<blockquote>.*?</blockquote>", preface, flags=re.S))
     about = re.sub(r"<blockquote>.*?</blockquote>", "", preface, flags=re.S)
+    start = first["開始"]
+    start_card = (f'<a class="card card-start" href="{start["slug"]}.html"><span class="card-t">從這裡開始</span>'
+                  f'<span class="card-d">{html.escape(start["summary"])}</span></a>')
     index_body = (f'<h1 class="title">{html.escape(site)}</h1>'
                   f'<p class="lede">想在 AI 營運官上架項目？先選你的路線：</p>'
+                  f'<div class="cards">{start_card}</div>'
                   f'<div class="cards">{cards_html(routes)}</div>'
                   f'<h2 id="more">其他文件</h2><div class="cards">{cards_html(more)}</div>'
                   f'<h2 id="about">關於參考手冊</h2><p class="meta">{cover.get("title", "")}　{cover.get("meta", "")}</p>{linker(wrap_tables(about))}')
@@ -393,7 +397,8 @@ def main(out=OUT, kit_zip=None):
                f'<h2 id="schemas">JSON Schema 與範例</h2>{sch_frag}')
 
     # 目錄分組
-    groups = [("開始", [("index.html", "總覽"), ("quickstart.html", "架構總覽"), ("changelog.html", "修訂紀錄")]),
+    groups = [("開始", [("index.html", "總覽")] + [(f, t) for f, t, _, g in ob_pages if g == "開始"] +
+               [("quickstart.html", "架構總覽"), ("changelog.html", "修訂紀錄")]),
               ("平台內項目", [(f, t) for f, t, _, g in ob_pages if g == "平台內項目"]),
               ("外部服務接入", [(f, t) for f, t, _, g in ob_pages if g == "外部服務接入"] +
                [("ch15.html", "SSO 與用量回報（第十五章）")]),
