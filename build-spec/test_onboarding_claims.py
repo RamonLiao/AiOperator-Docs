@@ -57,9 +57,13 @@ class OnboardingClaims(unittest.TestCase):
     def test_evidence_page_order(self):
         with open(os.path.join(DOCS, "入門", "存證與發證.md"), encoding="utf-8") as f:
             page = f.read()
-        self.assertIn("另一個 agent", page)
-        self.assertIn("工具版", page)
-        self.assertLess(page.index("不呼叫"), page.index("工具版"))
+        m = re.search(r"^## ①.*?(?=^## )", page, re.S | re.M)
+        self.assertIsNotNone(m, "找不到 ## ① 段")
+        sec = m.group(0)  # 概覽圖在段外，順序必須在這一段內成立
+        self.assertIn("另一個 agent", sec)
+        self.assertIn("**順序不能反：先做不呼叫版、寫完存檔，才第一次執行腳本。**", sec)
+        self.assertLess(sec.index("不呼叫版"), sec.index("工具版"))
+        self.assertLess(sec.index("先做不呼叫版"), sec.index("第一次執行腳本"))
 
 
 if __name__ == "__main__":
