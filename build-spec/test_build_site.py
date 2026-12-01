@@ -95,6 +95,18 @@ class BuildSite(unittest.TestCase):
         self.assertEqual(re.findall(r'href="([^"]+)"', grp),
                          ["index.html", "start.html", "quickstart.html", "changelog.html"])
 
+    def test_start_page_route(self):
+        """主線頁：依序導向三頁、保留外部路線出口、A/B 判準原句不得走樣、不叫人讀 AGENTS.md。"""
+        s = article(self.read("start.html"))
+        at = 0  # 依序出現（子序列）：後面的步驟頁要在前一頁之後才算；步驟 2 提早連 internal-flow 不算亂序
+        for p in ("first-item", "evidence-and-cert", "internal-flow"):
+            i = s.find(f'href="{p}.html"', at)
+            self.assertGreaterEqual(i, 0, p)
+            at = i
+        self.assertIn('href="external-flow.html"', s)
+        self.assertIn("同一份輸入，兩個人算出來必須是同一個數字", s)
+        self.assertNotIn("AGENTS.md", s)
+
     def test_onboarding_pages_exist(self):
         for md in glob.glob(os.path.join(DOCS, "入門", "*.md")):
             slug = re.search(r"^slug:\s*(\S+)", open(md, encoding="utf-8").read(), flags=re.M).group(1)
