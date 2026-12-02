@@ -54,6 +54,24 @@ class OnboardingClaims(unittest.TestCase):
         """kit 的旗標解析會吞掉緊接的非 -- 字串：旗標放在目錄前，目錄就被吃掉。"""
         self.assertEqual(re.findall(r"run_kit\.py [\w-]+ --[\w-]+", self.md), [])
 
+    def test_domains_match_kit(self):
+        """場域與子別表必須與 kit data/domains.json 一字不差（含順序與範圍說明）：kit 改分類、文件沒跟上就紅。"""
+        import json
+        with open(os.path.join(self.kit, "data", "domains.json"), encoding="utf-8") as f:
+            kit = json.load(f)
+        with open(os.path.join(DOCS, "入門", "平台能力與項目分類.md"), encoding="utf-8") as f:
+            page = f.read()
+        sec = re.search(r"^## 場域與子別\n(.*?)(?=^## |\Z)", page, re.S | re.M).group(1)
+        rows, dom = [], None
+        for line in sec.splitlines():
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if not line.startswith("|") or len(cells) != 3 or cells[0] == "場域" or re.fullmatch(r"-+", cells[1]):
+                continue
+            dom = cells[0] or dom
+            rows.append((dom, cells[1], cells[2]))
+        want = [(d, s, kit["subdomain_notes"][s]) for d, subs in kit["domains"].items() for s in subs]
+        self.assertEqual(rows, want)
+
     def test_evidence_page_order(self):
         with open(os.path.join(DOCS, "入門", "存證與發證.md"), encoding="utf-8") as f:
             page = f.read()

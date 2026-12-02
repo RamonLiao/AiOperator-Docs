@@ -93,7 +93,7 @@ class BuildSite(unittest.TestCase):
         s = self.read("index.html")
         grp = re.search(r'<div class="nav-grp">開始</div>(.*?)<div class="nav-grp">', s, flags=re.S).group(1)
         self.assertEqual(re.findall(r'href="([^"]+)"', grp),
-                         ["index.html", "start.html", "quickstart.html", "changelog.html"])
+                         ["index.html", "start.html", "capabilities-and-domains.html", "quickstart.html", "changelog.html"])
 
     def test_start_page_route(self):
         """主線頁：依序導向三頁、保留外部路線出口、A/B 判準原句不得走樣、不叫人讀 AGENTS.md。"""
