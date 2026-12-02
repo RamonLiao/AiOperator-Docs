@@ -48,6 +48,8 @@ class BuildSite(unittest.TestCase):
         with zipfile.ZipFile(cls.kit, "w") as z:
             z.writestr("web66-skill-kit/VERSION", "9.9.9\n")
             z.writestr("web66-skill-kit/README.md", "x")
+            z.writestr("web66-skill-kit/scripts/tests/kc2_appendix_b_actions.json",
+                       '{"type": "array", "items": {"properties": {"payload": {"properties": {"sheet_name": {}}}}}}')
         cls.site = os.path.join(cls.tmp.name, "site")
         cls.pub = os.path.join(cls.tmp.name, "site-publish")
         build_site.main(out=cls.site, kit_zip=cls.kit)
@@ -83,6 +85,12 @@ class BuildSite(unittest.TestCase):
         groups = re.findall(r'<div class="nav-grp">(.*?)</div>', self.read("index.html"))
         self.assertEqual(groups, ["開始", "平台內項目", "外部服務接入", "參考手冊", "附錄", "資源"])
 
+    def test_nav_external_group(self):
+        """外部廠商要的東西集中在「外部服務接入」群組：SOP、第十五章規則、附錄 G 的 API，不用跳到附錄區找。"""
+        s = self.read("index.html")
+        grp = re.search(r'<div class="nav-grp">外部服務接入</div>(.*?)<div class="nav-grp">', s, flags=re.S).group(1)
+        self.assertEqual(re.findall(r'href="([^"]+)"', grp), ["external-flow.html", "ch15.html", "appendix-g.html"])
+
     def test_index_start_card_first(self):
         """帶著點子的人先看到「從這裡開始」：入口卡要排在分流卡（internal-flow）之前。"""
         s = article(self.read("index.html"))  # 只看內文：側欄導覽本來就有這些連結，會讓測試空轉
@@ -93,7 +101,7 @@ class BuildSite(unittest.TestCase):
         s = self.read("index.html")
         grp = re.search(r'<div class="nav-grp">開始</div>(.*?)<div class="nav-grp">', s, flags=re.S).group(1)
         self.assertEqual(re.findall(r'href="([^"]+)"', grp),
-                         ["index.html", "start.html", "capabilities-and-domains.html", "quickstart.html", "changelog.html"])
+                         ["index.html", "start.html", "capabilities-and-domains.html", "status.html", "quickstart.html", "changelog.html"])
 
     def test_start_page_route(self):
         """主線頁：依序導向三頁、保留外部路線出口、A/B 判準原句不得走樣、不叫人讀 AGENTS.md。"""
@@ -137,6 +145,15 @@ class BuildSite(unittest.TestCase):
             self.assertIn("KIT_VERSION", str(cm.exception))
         finally:
             build_site.find_kit_zip = orig
+
+    def test_actions_schema_from_kit(self):
+        """附錄 B 的 actions 片段只從 kit 抽出，不手寫：下載檔內容＝kit 內的標準檔；文件正文不再內嵌整份 payload。"""
+        got = json.load(open(os.path.join(self.site, "downloads", "schemas", "actions.schema.json"), encoding="utf-8"))
+        self.assertIn("sheet_name", got["items"]["properties"]["payload"]["properties"])
+        self.assertIn('href="downloads/schemas/actions.schema.json"', self.read("downloads.html"))
+        main_md = open(os.path.join(DOCS, build_site.MAIN + ".md"), encoding="utf-8").read()
+        appx_b = main_md[main_md.index("## 附錄 B"):main_md.index("## 附錄 C")]
+        self.assertNotIn('"questions"', appx_b, "附錄 B 又內嵌了整份 payload，會再次跟 kit 漂移")
 
     def test_reference_unchanged(self):
         want = json.load(open(REF_HASH, encoding="utf-8"))

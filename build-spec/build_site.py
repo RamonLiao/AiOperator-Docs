@@ -260,6 +260,8 @@ def load_onboarding(d=ONBOARD_DIR):
 
 
 KIT_VERSION_FILE = os.path.join(DOCS, "KIT_VERSION")
+ACTIONS_SCHEMA_IN_KIT = "scripts/tests/kc2_appendix_b_actions.json"
+ACTIONS_SCHEMA_NAME = "actions.schema.json"
 
 
 def find_kit_zip():
@@ -388,6 +390,16 @@ def main(out=OUT, kit_zip=None):
             shutil.copy2(os.path.join(root, n), dst)
             body = open(os.path.join(root, n), encoding="utf-8").read().rstrip()
             sch_md.append(f"### {rel}\n\n[下載](downloads/schemas/{rel})\n\n```json\n{body}\n```\n")
+    # actions 片段（附錄 B）以 kit 內的標準檔為唯一來源，不在文件手寫，避免漂移
+    with zipfile.ZipFile(kit_zip) as z:
+        src = next((n for n in z.namelist() if n.endswith("/" + ACTIONS_SCHEMA_IN_KIT)), None)
+        if not src:
+            sys.exit(f"kit zip 缺 {ACTIONS_SCHEMA_IN_KIT}（附錄 B 的下載檔來源）")
+        body = json.dumps(json.loads(z.read(src).decode("utf-8")), ensure_ascii=False, indent=1)
+    dst = os.path.join(out, "downloads", "schemas", ACTIONS_SCHEMA_NAME)
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    open(dst, "w", encoding="utf-8").write(body + "\n")
+    sch_md.append(f"### {ACTIONS_SCHEMA_NAME}\n\nresponse.json 的 `actions` 片段（附錄 B），由 kit 產出。[下載](downloads/schemas/{ACTIONS_SCHEMA_NAME})\n")
     size = lambda f: f"{os.path.getsize(os.path.join(out, 'downloads', f)) / 1048576:.1f} MB"
     dl_rows = "".join(f'<tr><td><a href="downloads/{html.escape(f)}" download>{html.escape(f)}</a></td><td>{size(f)}</td></tr>' for f in dl)
     sch_frag = md2html("\n".join(sch_md))
@@ -401,7 +413,7 @@ def main(out=OUT, kit_zip=None):
                [("quickstart.html", "架構總覽"), ("changelog.html", "修訂紀錄")]),
               ("平台內項目", [(f, t) for f, t, _, g in ob_pages if g == "平台內項目"]),
               ("外部服務接入", [(f, t) for f, t, _, g in ob_pages if g == "外部服務接入"] +
-               [("ch15.html", "SSO 與用量回報（第十五章）")]),
+               [("ch15.html", "外部託管規則（第十五章）"), ("appendix-g.html", "SSO 與用量回報 API（附錄 G）")]),
               ("參考手冊", [(f, nav_label(t)) for f, t, _, g in pages if g == "參考手冊"]),
               ("附錄", [(f, nav_label(t)) for f, t, _, g in pages if g == "附錄"]),
               ("資源", [("downloads.html", "下載與 Schema")])]
