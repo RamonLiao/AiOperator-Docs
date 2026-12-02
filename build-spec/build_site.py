@@ -193,7 +193,7 @@ def page_html(*, title, site, nav, toc, body, crumb, prev, nxt, version):
   <a class="brand" href="index.html">{html.escape(site)}</a>
   <span class="ver">{html.escape(version)}</span>
   <button class="search-btn" id="search-btn" type="button" aria-label="搜尋規格">{ICON_SEARCH}<span>搜尋規格…</span><kbd>⌘K</kbd></button>
-  <a class="top-link" href="downloads.html">下載與 Schema</a>
+  <a class="top-link" href="downloads.html">下載與結構定義</a>
   <button class="icon-btn" id="theme-btn" type="button" aria-label="切換深色／亮色">{ICON_THEME}</button>
 </header>
 <nav class="sidebar" id="sidebar" aria-label="規格目錄">{nav}</nav>
@@ -385,7 +385,7 @@ def main(out=OUT, kit_zip=None):
     quick_body = (f'<h1 class="title">架構總覽</h1><p class="lede">{qcover.get("sub", "")}</p>'
                   f'<p class="meta">{qcover.get("meta", "")}</p>{linker(wrap_tables(quick_frag))}')
 
-    # 下載與 Schema
+    # 下載與結構定義
     dl = []
     kit_name = f"web66-skill-kit-{kit_version(kit_zip)}.zip"
     shutil.copy2(kit_zip, os.path.join(out, "downloads", kit_name))
@@ -421,9 +421,9 @@ def main(out=OUT, kit_zip=None):
     dl_rows = "".join(f'<tr><td><a href="downloads/{html.escape(f)}" download>{html.escape(f)}</a></td><td>{size(f)}</td></tr>' for f in dl)
     sch_frag = md2html("\n".join(sch_md))
     sch_frag = re.sub(r'<h3 id="[^"]*">(.*?)</h3>', lambda m: f'<h3 id="schema-{re.sub(r"[^a-z0-9]+", "-", strip_tags(m.group(1)).lower()).strip("-")}">{m.group(1)}</h3>', sch_frag)
-    dl_body = (f'<h1 class="title">下載與 Schema</h1><p class="lede">開發工具 kit 與規格文件；PDF／Word 與網站的參考手冊同源。</p>'
+    dl_body = (f'<h1 class="title">下載與結構定義</h1><p class="lede">開發工具包（Kit）與規格文件；PDF／Word 與網站的參考手冊同源。</p>'
                f'<h2 id="files">檔案</h2><div class="table-wrap"><table><thead><tr><th>檔案</th><th>大小</th></tr></thead><tbody>{dl_rows}</tbody></table></div>'
-               f'<h2 id="schemas">JSON Schema 與範例</h2>{sch_frag}')
+               f'<h2 id="schemas">結構定義（JSON Schema）與範例</h2>{sch_frag}')
 
     # 目錄分組
     groups = [("開始", [("index.html", "總覽")] + [(f, t) for f, t, _, g in ob_pages if g == "開始"] +
@@ -433,10 +433,10 @@ def main(out=OUT, kit_zip=None):
                [("ch15.html", "外部託管規則（第十五章）"), ("appendix-g.html", "SSO 與用量回報 API（附錄 G）")]),
               ("參考手冊", [(f, nav_label(t)) for f, t, _, g in pages if g == "參考手冊"]),
               ("附錄", [(f, nav_label(t)) for f, t, _, g in pages if g == "附錄"]),
-              ("資源", [("downloads.html", "下載與 Schema")])]
+              ("資源", [("downloads.html", "下載與結構定義")])]
     order = [("index.html", "總覽", index_body, "開始")] + ob_pages + \
             [("quickstart.html", "架構總覽", quick_body, "開始"), ("changelog.html", "修訂紀錄", changelog_body, "開始")] + \
-            [(f, t, None, g) for f, t, _, g in pages] + [("downloads.html", "下載與 Schema", dl_body, "資源")]
+            [(f, t, None, g) for f, t, _, g in pages] + [("downloads.html", "下載與結構定義", dl_body, "資源")]
     frags = {f: fr for f, _, fr, _ in pages}
 
     index = []

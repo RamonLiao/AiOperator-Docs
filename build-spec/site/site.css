@@ -100,6 +100,7 @@ td code { font-size: .92em; }
 .code-wrap, div.sourceCode, .doc > pre { position: relative; margin: 18px 0; border-radius: var(--r); background: var(--pre); border: 1px solid var(--pre-line); overflow: hidden; }
 .code-wrap[data-lang]::before { content: attr(data-lang); display: block; height: 34px; padding: 0 16px; font: 500 12px/34px var(--mono); color: var(--t-pun); background: var(--pre-bar); border-bottom: 1px solid rgba(255, 255, 255, .05); text-transform: lowercase; }
 .doc pre { color-scheme: dark; margin: 0; padding: 16px 18px; font-size: 13px; line-height: 1.7; overflow: auto; color: var(--pre-fg); background: none; border: 0; }
+.doc pre.flow { font-size: 15.5px; line-height: 2; padding: 20px 24px; }
 .doc pre code { background: none; padding: 0; margin: 0; color: inherit; font-size: inherit; word-break: normal; }
 .copy { position: absolute; top: 4px; right: 6px; height: 26px; padding: 0 10px; font-size: 12px; border-radius: 6px; cursor: pointer; border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .06); color: #c7cede; opacity: 0; transition: opacity .15s; }
 .code-wrap:hover .copy, .copy:focus-visible { opacity: 1; }
