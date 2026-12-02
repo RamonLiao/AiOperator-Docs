@@ -32,6 +32,7 @@ def dead_links(root):
             if re.match(r"[a-z]+:|//", href) or href.startswith("#") and len(href) == 1:
                 continue
             path, _, frag = href.partition("#")
+            path = path.split("?", 1)[0]
             tgt = os.path.normpath(os.path.join(os.path.dirname(p), html.unescape(path))) if path else p
             if not os.path.exists(tgt):
                 bad.append(f"{os.path.relpath(p, root)} → {href}")
@@ -85,6 +86,32 @@ class BuildSite(unittest.TestCase):
         groups = re.findall(r'<div class="nav-grp">(.*?)</div>', self.read("index.html"))
         self.assertEqual(groups, ["開始", "平台內項目", "外部服務接入", "參考手冊", "附錄", "資源"])
 
+    def test_step_labels(self):
+        """入門頁標題不帶「1 」「① 」前綴（使用者：數字＋空格＋標題不專業）；改成標題上方的「步驟 N」小標籤，錨點不變。"""
+        s = article(self.read("start.html"))
+        self.assertEqual(re.findall(r"<h2[^>]*>\s*[0-9①-⑨]\s", s), [])
+        self.assertIn('<p class="step-label">開始前</p>', s)
+        self.assertIn('<p class="step-label">步驟 1</p>', s)
+        ev = article(self.read("evidence-and-cert.html"))
+        self.assertIn('<p class="step-label">步驟 1</p>', ev)  # ① 也轉成步驟標籤
+
+    def test_quickstart_prompt_has_kit_name(self):
+        """快速上手的提示詞要帶確切的 kit 檔名（隨版本），不能留下 {{KIT_ZIP}} 佔位字。"""
+        s = self.read("quickstart-ai.html")
+        self.assertNotIn("{{KIT_ZIP}}", s)
+        self.assertIn("web66-skill-kit-9.9.9.zip", s)
+        self.assertIn("額度", s)  # 第二段（G3–G5）的額度警語
+
+    def test_assets_cache_bust(self):
+        """CSS／JS 網址帶版本參數：發新版後讀者不會吃到舊快取的排版（2026-12-02 步驟標籤實測吃到舊 CSS）。"""
+        s = self.read("start.html")
+        self.assertRegex(s, r'href="assets/site\.css\?v=v\d+\.\d+\.\d+"')
+        self.assertRegex(s, r'src="assets/site\.js\?v=v\d+\.\d+\.\d+"')
+
+    def test_version_three_part(self):
+        """站上版本一律三段式 vX.Y.Z（使用者 2026-12-02 要求）。"""
+        self.assertRegex(self.read("index.html"), r'class="ver"[^>]*>v\d+\.\d+\.\d+<')
+
     def test_nav_external_group(self):
         """外部廠商要的東西集中在「外部服務接入」群組：SOP、第十五章規則、附錄 G 的 API，不用跳到附錄區找。"""
         s = self.read("index.html")
@@ -101,7 +128,7 @@ class BuildSite(unittest.TestCase):
         s = self.read("index.html")
         grp = re.search(r'<div class="nav-grp">開始</div>(.*?)<div class="nav-grp">', s, flags=re.S).group(1)
         self.assertEqual(re.findall(r'href="([^"]+)"', grp),
-                         ["index.html", "start.html", "capabilities-and-domains.html", "status.html", "quickstart.html", "changelog.html"])
+                         ["index.html", "start.html", "quickstart-ai.html", "capabilities-and-domains.html", "status.html", "quickstart.html", "changelog.html"])
 
     def test_start_page_route(self):
         """主線頁：依序導向三頁、保留外部路線出口、A/B 判準原句不得走樣、不叫人讀 AGENTS.md。"""

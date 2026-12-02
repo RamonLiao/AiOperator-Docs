@@ -18,6 +18,18 @@ KEY="$DEPLOY_KEY"
 SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15)
 
 cd "$HERE"
+# 站上內容要追得回 commit：工作區乾淨、HEAD 已推上 origin、版本號對得上 tag
+GIT=(/usr/bin/git -C "$DOCS")   # /usr/local/bin/git 在這台壞掉
+[ -z "$("${GIT[@]}" status --porcelain)" ] || { echo "工作區有未 commit 的改動，先 commit 再部署：" >&2; "${GIT[@]}" status -s >&2; exit 1; }
+"${GIT[@]}" fetch -q origin
+"${GIT[@]}" merge-base --is-ancestor HEAD origin/main || { echo "HEAD 還沒推上 origin/main，先 push 再部署" >&2; exit 1; }
+VER="$(python3 -c 'import re,sys; m=re.search(r"class=\"meta\">[^<]*?(v[\d.]+)", open(sys.argv[1], encoding="utf-8").read()); print(m.group(1) if m else "")' "$DOCS/項目開發規格-承包商版.md")"
+[ -n "$VER" ] || { echo "讀不到封面版本號（項目開發規格-承包商版.md 的 class=\"meta\"）" >&2; exit 1; }
+TAG="docs-$VER"
+HEAD_SHA="$("${GIT[@]}" rev-parse HEAD)"
+if TAG_SHA="$("${GIT[@]}" rev-parse -q --verify "refs/tags/$TAG^{commit}")"; then
+  [ "$TAG_SHA" = "$HEAD_SHA" ] || { echo "$TAG 已指向別的 commit（${TAG_SHA:0:7}）：內容有改就升封面版本號再部署" >&2; exit 1; }
+fi
 python3 build_site.py --publish "$PREFIX"
 TGZ="$(mktemp -d)/docs.tgz"
 COPYFILE_DISABLE=1 tar --no-xattrs -C "$DOCS/site-publish" -czf "$TGZ" "$PREFIX" "$PREFIX.html"
@@ -36,4 +48,6 @@ aws s3 cp $PREFIX.html s3://$BUCKET/$PREFIX.html --region ap-northeast-1 --cache
 aws cloudfront create-invalidation --distribution-id $DIST_ID --paths '/$PREFIX.html' '/$PREFIX/*' --query Invalidation.Id --output text
 echo '上傳完成'" </dev/null | tr -d '\r'
 
-echo "→ $SITE_URL/$PREFIX.html"
+"${GIT[@]}" tag -f "$TAG" "$HEAD_SHA" >/dev/null
+"${GIT[@]}" push -q origin "refs/tags/$TAG" </dev/null || echo "（tag $TAG 已建在本機，推上 origin 失敗：git -C \"$DOCS\" push origin $TAG）" >&2
+echo "→ $SITE_URL/$PREFIX.html（$TAG ＝ ${HEAD_SHA:0:7}）"

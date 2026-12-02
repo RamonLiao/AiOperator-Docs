@@ -184,7 +184,7 @@ def page_html(*, title, site, nav, toc, body, crumb, prev, nxt, version):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{html.escape(title)} · {html.escape(site)}</title>
 <script>(function(){{var t=localStorage.getItem("spec-theme");if(t==="dark"||(!t&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.dataset.theme="dark"}})()</script>
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site.css?v={html.escape(version)}">
 </head>
 <body class="{'has-toc' if toc else 'no-toc'}">
 <a class="skip" href="#content">跳到內文</a>
@@ -213,7 +213,7 @@ def page_html(*, title, site, nav, toc, body, crumb, prev, nxt, version):
   </div>
 </div>
 <script src="assets/search-index.js"></script>
-<script src="assets/site.js"></script>
+<script src="assets/site.js?v={html.escape(version)}"></script>
 </body>
 </html>
 """
@@ -241,6 +241,20 @@ def latest(pattern):
         return [int(x) for x in m.group(1).split(".")] if m else [0]
     fs = sorted(glob.glob(pattern), key=key)
     return fs[-1] if fs else None
+
+
+STEP_MARK = {"①": "1", "②": "2", "③": "3", "④": "4", "⑤": "5", "⑥": "6", "⑦": "7", "⑧": "8", "⑨": "9"}
+
+
+def step_labels(frag):
+    """入門頁的 `## 1 標題`／`## ① 標題`：標題只留文字，編號改成標題上方的小標籤「步驟 N」（0＝開始前）。
+    錨點 id 不變，既有連結不會斷。"""
+    def sub(m):
+        hid, num, title = m.groups()
+        n = STEP_MARK.get(num, num)
+        label = "開始前" if n == "0" else f"步驟 {n}"
+        return f'<p class="step-label">{label}</p><h2 id="{hid}">{title}</h2>'
+    return re.sub(r'<h2 id="([^"]+)">([0-9]+|[①-⑨])\s+(.+?)</h2>', sub, frag)
 
 
 def load_onboarding(d=ONBOARD_DIR):
@@ -303,6 +317,8 @@ def main(out=OUT, kit_zip=None):
     meta = strip_tags(cover.get("meta", ""))
     mv = re.search(r"v[\d.]+", meta)
     version = mv.group(0) if mv else "—"
+    if not re.fullmatch(r"v\d+\.\d+\.\d+", version):
+        sys.exit(f"參考手冊封面版本「{version}」要寫成三段式 vX.Y.Z")
     site = SITE_NAME
 
     main_frag = renumber(md2html(main_md))
@@ -329,7 +345,8 @@ def main(out=OUT, kit_zip=None):
     onboard = load_onboarding()
     ob_pages = []  # (fname, title, body, group)
     for ob in onboard:
-        frag = md2html(ob["md"])
+        # {{KIT_ZIP}}：快速上手的提示詞要寫出確切檔名，隨 kit 版本自動帶入
+        frag = step_labels(md2html(ob["md"].replace("{{KIT_ZIP}}", f"web66-skill-kit-{kit_version(kit_zip)}.zip")))
         ob_pages.append((ob["slug"] + ".html", ob["title"],
                          f'<h1 class="title">{html.escape(ob["title"])}</h1><p class="lede">{html.escape(ob["summary"])}</p>'
                          f'{linker(wrap_tables(frag))}', ob["group"]))

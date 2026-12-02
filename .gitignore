@@ -1,5 +1,5 @@
 # 產物（build.py／build_site.py 每次重建）
-site/
+/site/
 site-publish/
 *.pdf
 *.docx
