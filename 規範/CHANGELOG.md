@@ -2,6 +2,8 @@
 
 web66-skill-kit 各版變更，新→舊。kit 1.49.1 起從《交件須知》開頭搬來，內容原文照搬；文中的「本文件」「見下方」「§x」「〈…〉」都是指《交件須知.md》。
 
+**kit 1.49.5（2026-12-03）**：`connectors.json` 認得兩個選填鍵（`connectors.v2.schema.json` 與 G1 同步），之前寫了會被 schema 當未定義的鍵退件（`connectors`）。(1) `trusted_email`：`{"sheet", "column"}`（各 1–100 字、不得有其他鍵），只能掛在 `connector: gsheets` 且 `mode: fetch` 的項目，否則 `trusted_email_bad_owner`（ERROR）；平台把本次執行讀到的該分頁該欄的 email 視為可信收件人。(2) `settings_from`：值是同一份 connectors.json 另一項目的 `id`，只能掛在 `mode: action` 的項目；被指向者必須同 `connector`、`mode: fetch`、自己沒有 `settings_from`，不符報 `settings_from_bad_target`（ERROR）；宣告 `settings_from` 的項目不得同時有 `settings`，否則 `settings_from_with_settings`（ERROR）；意思是寫入沿用讀取項目的設定。新增這三個退件碼（碼表 413 → 416）；沒用這兩個鍵的 connectors.json 判定不變，已發證的項目不重跑。說明見《連接器目錄》第五節。
+
 **kit 1.49.4（2026-12-02）**：G1 認得 `mail_desk.writeback`（信件工作台寄信後回寫名單的「最近跟進日」），第九章 §P10 補一小節與範例。`mail_desk` 多收一個選填子區塊 `writeback`，只收 `sheet_ref`、`columns_param` 兩個鍵（缺一或多寫任何鍵都不行）；`sheet_ref` 非空字串、`columns_param` 1–40 字的非空字串，不合就退件 `tool_yaml_platform_shape`（ERROR）。`writeback.sheet_ref` 還要指到 connectors.json 宣告的 gsheets 讀表連接器（`mode: fetch`、`connector: gsheets`），否則 `tool_yaml_platform_ref`（ERROR）。沒有 `writeback` 的項目不會多出任何 finding；沒有新增碼。另外《交件須知》《退件碼速查》裡幾處只寫數字的版本號改寫成「kit 版本 x」，避免跟文件版本混淆；規則不變。
 
 **kit 1.49.3（2026-12-02）**：只動文件，kit 行為、退件碼、等級全部不變。規範原稿改放在公開 repo AiOperator-Docs 的 `規範/`（開發者文件站同一個來源）；kit 裡的 `規範/*.md` 是從那裡同步來的副本，檔頭標明對應的文件版本，請不要直接修改。另外把幾處內部用語改成對外說法（例如「平台宣告解析」、「我方內建營運工具」），規則不變。
