@@ -357,7 +357,7 @@ def main(out=OUT, kit_zip=None):
     # 首頁：分流（專屬頁項目／外部服務接入），不放版本說明
     first = {g: next(ob for ob in onboard if ob["group"] == g) for g in ONBOARD_GROUPS}
     routes = [(first["專屬頁項目"]["slug"] + ".html", "我要做專屬頁項目",
-               "工具頁與後端跑在平台上，交封包、不交金鑰。" + first["專屬頁項目"]["summary"]),
+               "工具頁與後端跑在平台上。" + first["專屬頁項目"]["summary"]),
               (first["外部服務接入"]["slug"] + ".html", "我已有自己的服務",
                "程式跑在自家主機，使用者從平台以 SSO 進入。" + first["外部服務接入"]["summary"])]
     more = [("quickstart.html", "架構總覽", "一頁看懂項目、平台、外部產品之間怎麼交換資料"),
