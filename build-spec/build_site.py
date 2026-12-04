@@ -15,7 +15,7 @@ OUT = os.path.join(DOCS, "site")
 MARK = ".generated-by-build_site"  # 只刪自己產的 site/，避免誤刪同名資料夾
 MAIN, QUICK = "項目開發規格-承包商版", "項目開發規格-簡化版"
 ONBOARD_DIR = os.path.join(DOCS, "入門")
-ONBOARD_GROUPS = ("開始", "平台內項目", "外部服務接入")
+ONBOARD_GROUPS = ("開始", "專屬頁項目", "外部服務接入")
 SITE_NAME = "AI 營運官開發者文件"
 
 CN = {c: i for i, c in enumerate("零一二三四五六七八九十")}
@@ -354,10 +354,10 @@ def main(out=OUT, kit_zip=None):
     def cards_html(cards):
         return "".join(f'<a class="card" href="{u}"><span class="card-t">{html.escape(t)}</span><span class="card-d">{html.escape(d)}</span></a>' for u, t, d in cards)
 
-    # 首頁：分流（平台內項目／外部服務接入），不放版本說明
+    # 首頁：分流（專屬頁項目／外部服務接入），不放版本說明
     first = {g: next(ob for ob in onboard if ob["group"] == g) for g in ONBOARD_GROUPS}
-    routes = [(first["平台內項目"]["slug"] + ".html", "我要做平台內項目",
-               "程式跑在平台上，用 kit 在本機開發與檢查。" + first["平台內項目"]["summary"]),
+    routes = [(first["專屬頁項目"]["slug"] + ".html", "我要做專屬頁項目",
+               "工具頁與後端跑在平台上。" + first["專屬頁項目"]["summary"]),
               (first["外部服務接入"]["slug"] + ".html", "我已有自己的服務",
                "程式跑在自家主機，使用者從平台以 SSO 進入。" + first["外部服務接入"]["summary"])]
     more = [("quickstart.html", "架構總覽", "一頁看懂項目、平台、外部產品之間怎麼交換資料"),
@@ -428,7 +428,7 @@ def main(out=OUT, kit_zip=None):
     # 目錄分組
     groups = [("開始", [("index.html", "總覽")] + [(f, t) for f, t, _, g in ob_pages if g == "開始"] +
                [("quickstart.html", "架構總覽"), ("changelog.html", "修訂紀錄")]),
-              ("平台內項目", [(f, t) for f, t, _, g in ob_pages if g == "平台內項目"]),
+              ("專屬頁項目", [(f, t) for f, t, _, g in ob_pages if g == "專屬頁項目"]),
               ("外部服務接入", [(f, t) for f, t, _, g in ob_pages if g == "外部服務接入"] +
                [("ch15.html", "外部託管規則（第十五章）"), ("appendix-g.html", "SSO 與用量回報 API（附錄 G）")]),
               ("參考手冊", [(f, nav_label(t)) for f, t, _, g in pages if g == "參考手冊"]),

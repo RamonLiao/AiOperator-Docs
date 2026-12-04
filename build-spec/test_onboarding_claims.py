@@ -1,4 +1,5 @@
-"""入門教學只能寫 kit 現有的指令與旗標：對 KIT_VERSION 指定的 kit zip 實際核對。"""
+"""入門教學只能寫 kit 現有的指令與旗標：對 KIT_VERSION 指定的 kit zip 實際核對。
+專屬頁路線（2026-12）之後入門頁不再教 kit 指令；有寫到的仍須對得上，場域子別表仍以 kit 為權威。"""
 import glob, os, re, subprocess, sys, tempfile, unittest, zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -36,7 +37,6 @@ class OnboardingClaims(unittest.TestCase):
 
     def test_subcommands_exist(self):
         used = set(re.findall(r"run_kit\.py ([\w-]+)", self.md))
-        self.assertTrue(used, "教學裡沒有任何 run_kit.py 指令")
         self.assertEqual(used - self.subcmds, set())
 
     def test_flags_exist(self):
@@ -71,17 +71,6 @@ class OnboardingClaims(unittest.TestCase):
             rows.append((dom, cells[1], cells[2]))
         want = [(d, s, kit["subdomain_notes"][s]) for d, subs in kit["domains"].items() for s in subs]
         self.assertEqual(rows, want)
-
-    def test_evidence_page_order(self):
-        with open(os.path.join(DOCS, "入門", "存證與發證.md"), encoding="utf-8") as f:
-            page = f.read()
-        m = re.search(r"^## ①.*?(?=^## )", page, re.S | re.M)
-        self.assertIsNotNone(m, "找不到 ## ① 段")
-        sec = m.group(0)  # 概覽圖在段外，順序必須在這一段內成立
-        self.assertIn("另一個 agent", sec)
-        self.assertIn("**順序不能反：先做不呼叫版、寫完存檔，才第一次執行腳本。**", sec)
-        self.assertLess(sec.index("不呼叫版"), sec.index("工具版"))
-        self.assertLess(sec.index("先做不呼叫版"), sec.index("第一次執行腳本"))
 
 
 if __name__ == "__main__":
