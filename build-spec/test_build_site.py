@@ -409,5 +409,293 @@ class BuildSite(unittest.TestCase):
         self.assertIn("使用者自備的其他服務金鑰", t)
 
 
+DEPLOY_SH = os.path.join(HERE, "deploy-docs-s3.sh")
+UTF8 = "en_US.UTF-8"   # 這台 /bin/bash 3.2 在 UTF-8 下會把緊接的全形字吃進變數名（B1）；測試一律在 UTF-8 下跑
+
+FAKE_BUILD = r'''import os, sys
+open(os.environ["FAKE_BUILD_MARK"], "a").write("called\n")
+prefix = sys.argv[sys.argv.index("--publish") + 1]
+pub = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "site-publish")
+d = os.path.join(pub, prefix)
+os.makedirs(os.path.join(d, "guide"), exist_ok=True)
+os.makedirs(os.path.join(d, "assets"), exist_ok=True)
+for i in range(int(os.environ["FAKE_N_HTML"])):
+    open(os.path.join(d, "guide/p0.html" if i == 0 else f"p{i}.html"), "w").write("x")
+open(os.path.join(d, "assets", "site.css"), "w").write("x")
+if os.environ.get("FAKE_ENTRY", "1") == "1":
+    open(os.path.join(pub, prefix + ".html"), "w").write("x")
+'''
+FAKE_SCP = r'''import os, shutil, sys, tarfile
+src, dst = sys.argv[-2], os.path.join(os.environ["FAKE_REMOTE_HOME"], sys.argv[-1].split(":", 1)[1])
+open(os.environ["FAKE_SCP_LOG"], "a").write(sys.argv[-1] + "\n")
+if os.environ.get("FAKE_DROP_ONE") == "1":   # 模擬傳輸／解壓不完整：少一頁
+    with tarfile.open(src) as t, tarfile.open(dst, "w:gz") as o:
+        dropped = False
+        for m in t.getmembers():
+            if not dropped and m.isfile() and m.name.endswith(".html") and "/" in m.name:
+                dropped = True
+                continue
+            o.addfile(m, t.extractfile(m) if m.isfile() else None)
+else:
+    shutil.copy(src, dst)
+'''
+FAKE_SSH = '#!/bin/bash\nexec env HOME="$FAKE_REMOTE_HOME" /bin/bash -c "${@: -1}"\n'
+FAKE_AWS = r'''import json, os, sys
+a = sys.argv[1:]
+open(os.environ["FAKE_AWS_LOG"], "a").write(json.dumps(a) + "\n")
+if a[:2] == ["s3", "ls"] and (a[2:3] != [os.environ["FAKE_LS_EXPECT"]] or "--recursive" not in a):
+    print(f"fake aws: s3 ls 參數不對：{a}", file=sys.stderr)   # 拿掉 --recursive 或目的地寫錯 → 失敗
+    sys.exit(2)
+elif a[:2] == ["s3", "ls"] and os.environ.get("FAKE_LS_RAW"):   # 模擬 ls 輸出格式改變
+    print(os.environ["FAKE_LS_RAW"])
+elif a[:2] == ["s3", "ls"] and os.environ.get("FAKE_LS_ERR"):   # 模擬權限錯誤：rc=1、stderr 有字
+    print(os.environ["FAKE_LS_ERR"], file=sys.stderr)
+    sys.exit(1)
+elif a[:2] == ["s3", "ls"]:
+    keys = [k for k in os.environ.get("FAKE_ONLINE", "").split("\n") if k]
+    if not keys:
+        sys.exit(1)   # 模擬 awscli 對空前綴：rc=1、無輸出
+    pfx = a[2][len("s3://bkt/"):]
+    for k in keys:
+        if k.startswith(pfx):   # 照真實 CLI：只回該前綴底下的 key
+            print(f"2026-12-01 10:00:00       1234 {k}")
+elif a[:1] == ["cloudfront"]:
+    print("INVFAKE")
+'''
+
+
+def wr(path, text):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def rd(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def local_pages(n=18):
+    return ["guide/p0.html"] + [f"p{i}.html" for i in range(1, n)]
+
+
+class DeployScript(unittest.TestCase):
+    """deploy-docs-s3.sh 的 HTML 同步帶 --delete（會刪 S3 檔）。每個案例在隔離的暫存 repo 裡跑腳本的副本，
+    ssh／scp／aws／build_site.py 都是假的；不碰真實 repo、真實設定檔與網路。"""
+    SCRIPT = None   # mutation 用：子類別放改壞的腳本文字
+
+    def script_text(self):
+        return self.SCRIPT if self.SCRIPT is not None else rd(DEPLOY_SH)
+
+    def run_deploy(self, prefix="documents", conf_prefix=True, env=None, n_html=18, entry=True,
+                   online=None, drop_one=False, origin_broken=False):
+        """回傳 (CompletedProcess, aws 呼叫清單, build_site 有沒有被呼叫, repo 的 tag, scp 目的檔名, 遠端家目錄剩下的檔)。"""
+        with tempfile.TemporaryDirectory() as root:
+            j = lambda *p: os.path.join(root, *p)  # noqa: E731
+            repo, binp, rhome, tmp = j("repo"), j("bin"), j("rhome"), j("tmp")
+            for p in (j("repo", "build-spec"), binp, rhome, tmp, j("home")):
+                os.makedirs(p)
+            wr(j("gitconfig"), "")
+            base = {"PATH": f"{binp}:/usr/bin:/bin", "HOME": j("home"), "TMPDIR": tmp, "LANG": UTF8, "LC_ALL": UTF8,
+                    "GIT_CONFIG_GLOBAL": j("gitconfig"), "GIT_CONFIG_NOSYSTEM": "1",
+                    "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+                    "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+            git = lambda *a: subprocess.run(["/usr/bin/git", *a], env=base, check=True, capture_output=True,  # noqa: E731
+                                            text=True, stdin=subprocess.DEVNULL, timeout=60).stdout
+            with open(j("repo", "build-spec", "deploy-docs-s3.sh"), "w", encoding="utf-8") as f:
+                f.write(self.script_text())
+            wr(j("repo", "build-spec", "build_site.py"), FAKE_BUILD)
+            wr(j("repo", "項目開發規格-承包商版.md"), '<p class="meta">測試 v9.9.9</p>\n')
+            wr(j("repo", ".gitignore"), "site-publish/\n")
+            git("init", "-q", "--bare", "-b", "main", j("origin.git"))
+            git("init", "-q", "-b", "main", repo)
+            git("-C", repo, "add", ".")
+            git("-C", repo, "commit", "-q", "-m", "t")
+            git("-C", repo, "remote", "add", "origin", j("origin.git"))
+            git("-C", repo, "push", "-q", "-u", "origin", "main")
+            if origin_broken:
+                git("-C", repo, "remote", "set-url", "origin", j("no-such-origin.git"))
+            for name, body in (("scp", FAKE_SCP), ("aws", FAKE_AWS)):
+                wr(j("bin", name), f"#!{sys.executable}\n" + body)
+            wr(j("bin", "ssh"), FAKE_SSH)
+            os.symlink(sys.executable, j("bin", "python3"))
+            for name in ("scp", "aws", "ssh"):
+                os.chmod(j("bin", name), 0o755)
+            conf = j("deploy.conf")
+            with open(conf, "w", encoding="utf-8") as f:
+                f.write("DEPLOY_HOST=invalid.invalid\nDEPLOY_KEY=/nonexistent\nBUCKET=bkt\nDIST_ID=DISTX\n"
+                        "SITE_URL=https://example.invalid\n" + (f"PREFIX='{prefix}'\n" if conf_prefix else ""))
+            if online is None:
+                online = [f"{prefix}/{p}" for p in local_pages(n_html)] + [f"{prefix}/assets/site.css"]
+            run_env = {**base, "DOCS_DEPLOY_CONF": conf, "FAKE_BUILD_MARK": j("build.mark"), "FAKE_N_HTML": str(n_html),
+                       "FAKE_ENTRY": "1" if entry else "0", "FAKE_REMOTE_HOME": rhome, "FAKE_AWS_LOG": j("aws.log"),
+                       "FAKE_SCP_LOG": j("scp.log"), "FAKE_ONLINE": "\n".join(online),
+                       "FAKE_LS_EXPECT": f"s3://bkt/{prefix}/",
+                       "FAKE_DROP_ONE": "1" if drop_one else "0", **(env or {})}
+            r = subprocess.run(["/bin/bash", j("repo", "build-spec", "deploy-docs-s3.sh")], cwd=repo, env=run_env,
+                               capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+            calls = [json.loads(l) for l in rd(j("aws.log")).splitlines()] if os.path.exists(j("aws.log")) else []
+            scp = rd(j("scp.log")).split() if os.path.exists(j("scp.log")) else []
+            return r, calls, os.path.exists(j("build.mark")), git("-C", repo, "tag", "-l").split(), scp, os.listdir(rhome)
+
+    @staticmethod
+    def mutating(calls):
+        return [c for c in calls if c[:2] != ["s3", "ls"]]
+
+    def test_deploy_rejects_bad_prefix(self):
+        """PREFIX 拼進 S3 路徑與 --delete 範圍：壞值在 git／建站／網路之前擋下。"""
+        for bad in ["/", ".", "..", "a/b", "doc s", "*", "-x", "Docs", "documents\n"]:
+            r, calls, built, tags, _, _ = self.run_deploy(prefix=bad)
+            self.assertNotEqual(r.returncode, 0, repr(bad))
+            self.assertIn("PREFIX", r.stderr, repr(bad))
+            self.assertFalse(built, repr(bad))
+            self.assertEqual(calls, [], repr(bad))
+        # origin 壞掉：若檢查排在 git fetch 之後，這裡會先死在 git 而不是 PREFIX
+        r, calls, built, _, _, _ = self.run_deploy(prefix="a/b", origin_broken=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("PREFIX", r.stderr)
+        self.assertNotIn("fatal", r.stderr)
+        self.assertFalse(built)
+
+    def test_deploy_prefix_env_not_leaked(self):
+        """設定檔沒寫 PREFIX 時，shell 環境的 PREFIX 不得漏進來（--delete 會指到同桶別的前端）。"""
+        r, calls, _, _, _, _ = self.run_deploy(conf_prefix=False, env={"PREFIX": "otherapp"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        paths = [a for c in calls for a in c if a.startswith("s3://") or a.startswith("/")]
+        self.assertTrue(paths)
+        self.assertEqual([p for p in paths if "otherapp" in p or "documents" not in p], [])
+
+    def test_deploy_dryrun_values(self):
+        for v in ["true", "yes"]:
+            r, calls, built, tags, _, _ = self.run_deploy(env={"DRYRUN": v})
+            self.assertNotEqual(r.returncode, 0, v)
+            self.assertIn("DRYRUN", r.stderr, v)
+            self.assertEqual((calls, built, tags), ([], False, []), v)
+        r, calls, _, tags, _, _ = self.run_deploy(env={"DRYRUN": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        s3 = [c for c in calls if c[:2] in (["s3", "sync"], ["s3", "cp"])]
+        self.assertEqual(len(s3), 3)
+        self.assertTrue(all("--dryrun" in c for c in s3), s3)
+        self.assertFalse([c for c in calls if c[0] == "cloudfront"])
+        self.assertEqual(tags, [])
+        r, calls, _, tags, _, _ = self.run_deploy()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        s3 = [c for c in calls if c[:2] in (["s3", "sync"], ["s3", "cp"])]
+        self.assertEqual(len(s3), 3)
+        self.assertFalse([c for c in s3 if "--dryrun" in c])
+        self.assertTrue([c for c in calls if c[0] == "cloudfront"])
+        self.assertEqual(tags, ["docs-v9.9.9"])
+
+    def test_deploy_local_guards(self):
+        """本機產物頁數低於下限或缺入口頁：連 aws 都不能碰。"""
+        for kw in ({"n_html": 9}, {"entry": False}):
+            r, calls, _, tags, scp, _ = self.run_deploy(**kw)
+            self.assertNotEqual(r.returncode, 0, kw)
+            self.assertEqual((calls, tags, scp), ([], [], []), kw)
+
+    def test_deploy_remote_count_mismatch(self):
+        """遠端解壓少一頁：就算允許刪除，也不得有任何變更 S3 的 aws 呼叫。"""
+        r, calls, _, tags, _, _ = self.run_deploy(drop_one=True, env={"DOCS_MAX_DELETE": "5"})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("遠端解壓後", r.stderr)
+        self.assertEqual((self.mutating(calls), tags), ([], []))
+
+    def test_deploy_delete_confirmation(self):
+        """線上有、這次沒有的 HTML 要先列出來；數量超過 DOCS_MAX_DELETE 就不得變更 S3。"""
+        extra = ["documents/old page.html", "documents/ch2.html", "documents/appendix/a.html"]
+        noise = ["documents/assets/site.css", "otherapp/x.html", "documents-old/y.html"]
+        online = [f"documents/{p}" for p in local_pages()] + extra + noise
+        r, calls, _, tags, _, _ = self.run_deploy(online=online)
+        out = r.stdout + r.stderr
+        self.assertNotEqual(r.returncode, 0)
+        for k in extra:
+            self.assertIn("會刪除：" + k, out, k)
+        for k in noise:
+            self.assertNotIn("會刪除：" + k, out, k)
+        self.assertEqual((self.mutating(calls), tags), ([], []))
+        r, calls, _, _, _, _ = self.run_deploy(online=online, env={"DOCS_MAX_DELETE": "2"})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(self.mutating(calls), [])
+        r, calls, _, tags, _, _ = self.run_deploy(online=online, env={"DOCS_MAX_DELETE": "3"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        html = [c for c in calls if c[:2] == ["s3", "sync"] and "*.html" in c and "--include" in c]
+        self.assertEqual(len(html), 1)
+        self.assertIn("--delete", html[0])
+        self.assertEqual(tags, ["docs-v9.9.9"])
+        r, calls, _, tags, _, _ = self.run_deploy(online=online, env={"DRYRUN": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        for k in extra:
+            self.assertIn("會刪除：" + k, r.stdout + r.stderr, k)
+        s3 = [c for c in calls if c[:2] in (["s3", "sync"], ["s3", "cp"])]
+        self.assertTrue(s3 and all("--dryrun" in c for c in s3), s3)
+        self.assertEqual(tags, [])
+        # 線上只有非 HTML → 沒有要刪的 HTML，不中止
+        r, _, _, _, _, _ = self.run_deploy(online=["documents/assets/site.css"])
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_deploy_ls_output_guards(self):
+        """ls 輸出看不懂、或 key 不在前綴底下：清單會靜默變空，不能當成「沒有要刪的」，要中止。"""
+        ok = "".join(f"2026-12-01 10:00:00       1234 documents/{p}\n" for p in local_pages())
+        for raw, msg in (("documents/ch2.html\ndocuments/p1.html", "行看得懂"),                  # 沒有日期／大小欄
+                         (ok + "2026-12-01 10:00:00       1234 old.html", "documents/ 底下")):  # 格式對、key 不帶前綴
+            r, calls, _, tags, _, _ = self.run_deploy(env={"FAKE_LS_RAW": raw})
+            self.assertNotEqual(r.returncode, 0, raw[-40:])
+            self.assertIn(msg, r.stderr, raw[-40:])
+            self.assertEqual((self.mutating(calls), tags), ([], []), raw[-40:])
+
+    def test_deploy_lists_non_html_deletes(self):
+        """非 HTML sync 一直帶 --delete：線上有、這次沒有的非 HTML 要列出（不設門檻、不因此中止）。"""
+        extra = ["documents/downloads/old.zip", "documents/assets/old.css"]
+        online = [f"documents/{p}" for p in local_pages()] + ["documents/assets/site.css"] + extra
+        for env in ({"DRYRUN": "1"}, {}):
+            r, calls, _, tags, _, _ = self.run_deploy(online=online, env=env)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for k in extra:
+                self.assertIn("會刪除（非 HTML）：" + k, r.stdout, (env, k))
+            self.assertIn("非 HTML：2 個", r.stdout, env)
+            self.assertIn("HTML：0 個", r.stdout, env)
+            self.assertNotIn("會刪除（非 HTML）：documents/assets/site.css", r.stdout, env)
+        self.assertEqual(tags, ["docs-v9.9.9"])
+
+    def test_deploy_first_deploy_flag(self):
+        """列不出線上檔案一律中止；只有明講 DOCS_FIRST_DEPLOY=1 且 ls 是「rc=1、無任何輸出」才當成空前綴放行。"""
+        r, calls, _, tags, _, _ = self.run_deploy(online=[])
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("列不出線上現有檔案", r.stderr)
+        self.assertEqual((self.mutating(calls), tags), ([], []))
+        r, calls, _, tags, _, _ = self.run_deploy(online=[], env={"DOCS_FIRST_DEPLOY": "1"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(tags, ["docs-v9.9.9"])
+        r, calls, _, tags, _, _ = self.run_deploy(env={"DOCS_FIRST_DEPLOY": "1", "FAKE_LS_ERR": "An error occurred (AccessDenied)"})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("AccessDenied", r.stderr)
+        self.assertEqual((self.mutating(calls), tags), ([], []))
+        r, calls, built, tags, _, _ = self.run_deploy(env={"DOCS_FIRST_DEPLOY": "yes"})
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("DOCS_FIRST_DEPLOY", r.stderr)
+        self.assertEqual((calls, built, tags), ([], False, []))
+
+    def test_deploy_html_sync_args(self):
+        """正式部署的 sync 參數；遠端 tgz 每次不同名、跑完清掉。"""
+        r, calls, _, _, scp, left = self.run_deploy()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        syncs = [c for c in calls if c[:2] == ["s3", "sync"]]
+        self.assertEqual(len(syncs), 2)
+        non_html, html = syncs
+        pair = lambda c, a, b: any(c[i:i + 2] == [a, b] for i in range(len(c)))  # noqa: E731
+        self.assertTrue(pair(non_html, "--exclude", "*.html") and "--delete" in non_html)
+        self.assertTrue(pair(html, "--exclude", "*") and pair(html, "--include", "*.html") and "--delete" in html)
+        for c in syncs:
+            self.assertEqual(c[2:4], ["documents/", "s3://bkt/documents/"])
+        self.assertTrue(len(scp) == 1 and re.fullmatch(r"invalid\.invalid:contractor-spec-publish-\S+\.tgz", scp[0]), scp)
+        self.assertNotEqual(scp[0], "invalid.invalid:contractor-spec-publish.tgz")
+        self.assertEqual(left, [])
+
+    def test_deploy_no_bare_var_before_nonascii(self):
+        """B1：bash 3.2＋UTF-8 會把緊接的全形字當變數名的一部分（set -u 直接中止），緊接非 ASCII 的變數要寫 ${X}。"""
+        bad = [(i, m.group(0)) for i, l in enumerate(self.script_text().splitlines(), 1)
+               for m in re.finditer(r"\$[A-Za-z_][A-Za-z0-9_]*(?=[^\x00-\x7f])", l)]
+        self.assertEqual(bad, [])
+
+
 if __name__ == "__main__":
     unittest.main()
