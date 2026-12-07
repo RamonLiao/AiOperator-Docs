@@ -201,6 +201,7 @@ td code { font-size: .92em; }
   .cards { grid-template-columns: 1fr; }
   .doc h1 { font-size: 26px; }
   .small { flex-basis: 38%; }
+  .table-wrap table:has(thead th:nth-child(4)) { min-width: 660px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
 @media print { .top, .sidebar, .toc, .pager, .copy, .anchor { display: none !important; } main { margin: 0; padding: 0; } }

@@ -2,7 +2,7 @@
 """重產《項目開發規格（承包商版）》的 docx、pdf 與寄件 zip。
 
 用法：python3 build-spec/build.py [--version v1.0]
-來源：項目開發規格-承包商版.md（唯一原稿，含附錄 E–G；docx／pdf 都由它產生，不要手改產物）
+來源：項目開發規格-承包商版.md（唯一原稿；docx／pdf 都由它產生，不要手改產物）
 需要：pandoc、Chrome（優先用 Playwright 的 chrome-headless-shell，桌面版 Chrome 在背景常卡住）
 """
 import argparse, glob, html, os, re, subprocess, sys, tempfile, zipfile
@@ -10,8 +10,8 @@ import argparse, glob, html, os, re, subprocess, sys, tempfile, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.dirname(HERE)
 NAME = "項目開發規格-承包商版"
-# 2026-10-27 v1.6 起：正式版（連接器目錄／項目能力清單／AI 使用紀錄 API 已併為附錄 E／F／G）＋簡化版；一起進寄件 zip
-NAMES = [NAME, "項目開發規格-簡化版"]
+# 2026-12-06 kit 退場：簡化版已搬到 舊版kit/，只剩承包商版
+NAMES = [NAME]
 
 
 def run(argv):

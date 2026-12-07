@@ -2,8 +2,8 @@
 """把《項目開發規格》產成 API docs 風格的靜態網站（site/）。
 
 用法：python3 build-spec/build_site.py
-來源：項目開發規格-承包商版.md（參考手冊，每個 ## 一頁）＋ 項目開發規格-簡化版.md（架構總覽）＋ 入門/*.md（入門路線，每檔一頁）＋ schemas/
-      ＋ kit zip（環境變數 KIT_ZIP，預設 ../Skills/web66-skill-kit.zip；版本須等於本 repo 的 KIT_VERSION）
+來源：項目開發規格-承包商版.md（主文，每個 ## 一頁）＋ 入門/*.md（入門路線，每檔一頁）＋ 修訂對照.md
+      ＋ repo 根的 PDF／Word（存在才列入下載頁）。不依賴 kit。
 產物：純靜態、全相對連結，file:// 直接開或丟任何靜態主機都能用；搜尋索引內嵌成 JS，不需要伺服器。
 需要：pandoc。
 """
@@ -13,9 +13,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.dirname(HERE)
 OUT = os.path.join(DOCS, "site")
 MARK = ".generated-by-build_site"  # 只刪自己產的 site/，避免誤刪同名資料夾
-MAIN, QUICK = "項目開發規格-承包商版", "項目開發規格-簡化版"
+MAIN = "項目開發規格-承包商版"
 ONBOARD_DIR = os.path.join(DOCS, "入門")
-ONBOARD_GROUPS = ("開始", "專屬頁項目", "外部服務接入")
+EXAMPLE_DIR = os.path.join(DOCS, "範例")
+# 範例 zip 是公開下載檔：這些目錄／檔案不得打進去（env.example 是例外，要留）
+ZIP_SKIP_DIRS = {"node_modules", "__pycache__", ".pytest_cache", "dist", ".venv", "data"}
+ZIP_SKIP_FILES = {".DS_Store"}
+ONBOARD_GROUPS = ("開始", "部署在平台", "部署在外部")
 SITE_NAME = "AI 營運官開發者文件"
 
 CN = {c: i for i, c in enumerate("零一二三四五六七八九十")}
@@ -31,6 +35,39 @@ def cn2int(s):
     if len(s) == 3:
         return CN[s[0]] * 10 + CN[s[2]]
     return CN[s]
+
+
+def _zip_skip_file(name):
+    # env.example 不以 ".env" 開頭，不會被擋；機密檔（.env、.env.local、*.pem）才擋
+    return name in ZIP_SKIP_FILES or name in ZIP_SKIP_DIRS or name.startswith(".env") or name.endswith((".pem", ".pyc"))
+
+
+def pack_example(src_dir, out_dir):
+    """把一個範例項目目錄打成 <name>-<version>.zip（回傳檔名）。
+
+    可重現：路徑排序、時間與權限固定。公開下載檔：略過 symlink（檔：islink 擋；目錄：os.walk 不跟隨，
+    symlink 目錄只出現在 dirs、不會進 files）、垃圾與機密檔。"""
+    mf = open(os.path.join(src_dir, "manifest.yaml"), encoding="utf-8").read()
+    name = re.search(r"^name:\s*(\S+)", mf, flags=re.M).group(1)
+    version = re.search(r"^version:\s*(\S+)", mf, flags=re.M).group(1)
+    fn = f"{name}-{version}.zip"  # zip 內路徑是相對路徑（必要檔在 zip 根目錄），檔名才帶版本
+    files = []
+    for root, dirs, fnames in os.walk(src_dir, followlinks=False):
+        dirs[:] = [d for d in dirs if d not in ZIP_SKIP_DIRS and not _zip_skip_file(d)]
+        for f in fnames:
+            full = os.path.join(root, f)
+            if os.path.islink(full) or _zip_skip_file(f):
+                continue
+            files.append((os.path.relpath(full, src_dir).replace(os.sep, "/"), full))
+    files.sort()
+    with zipfile.ZipFile(os.path.join(out_dir, fn), "w", zipfile.ZIP_DEFLATED) as zf:
+        for rel, full in files:
+            zi = zipfile.ZipInfo(rel, date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_DEFLATED
+            zi.external_attr = 0o644 << 16
+            with open(full, "rb") as fh:
+                zf.writestr(zi, fh.read())
+    return fn
 
 
 def run(argv, inp=None):
@@ -193,7 +230,7 @@ def page_html(*, title, site, nav, toc, body, crumb, prev, nxt, version):
   <a class="brand" href="index.html">{html.escape(site)}</a>
   <span class="ver">{html.escape(version)}</span>
   <button class="search-btn" id="search-btn" type="button" aria-label="搜尋規格">{ICON_SEARCH}<span>搜尋規格…</span><kbd>⌘K</kbd></button>
-  <a class="top-link" href="downloads.html">下載與結構定義</a>
+  <a class="top-link" href="downloads.html">下載</a>
   <button class="icon-btn" id="theme-btn" type="button" aria-label="切換深色／亮色">{ICON_THEME}</button>
 </header>
 <nav class="sidebar" id="sidebar" aria-label="規格目錄">{nav}</nav>
@@ -235,14 +272,6 @@ def nav_label(t):
     return f"{m.group(1)}　{m.group(2)}" if m else t
 
 
-def latest(pattern):
-    def key(p):
-        m = re.search(r"-v([\d.]+)\.zip$", p)
-        return [int(x) for x in m.group(1).split(".")] if m else [0]
-    fs = sorted(glob.glob(pattern), key=key)
-    return fs[-1] if fs else None
-
-
 STEP_MARK = {"①": "1", "②": "2", "③": "3", "④": "4", "⑤": "5", "⑥": "6", "⑦": "7", "⑧": "8", "⑨": "9"}
 
 
@@ -273,37 +302,7 @@ def load_onboarding(d=ONBOARD_DIR):
     return sorted(out, key=lambda x: (ONBOARD_GROUPS.index(x["group"]), x["order"]))
 
 
-KIT_VERSION_FILE = os.path.join(DOCS, "KIT_VERSION")
-ACTIONS_SCHEMA_IN_KIT = "scripts/tests/kc2_appendix_b_actions.json"
-ACTIONS_SCHEMA_NAME = "actions.schema.json"
-
-
-def find_kit_zip():
-    p = os.environ.get("KIT_ZIP") or os.path.join(os.path.dirname(DOCS), "Skills", "web66-skill-kit.zip")
-    if not os.path.exists(p):
-        sys.exit(f"找不到 kit zip：{p}（用環境變數 KIT_ZIP 指定）")
-    return p
-
-
-def pinned_kit_version():
-    return open(KIT_VERSION_FILE, encoding="utf-8").read().strip()
-
-
-def kit_version(zp):
-    with zipfile.ZipFile(zp) as z:
-        names = sorted((n for n in z.namelist() if n.rsplit("/", 1)[-1] == "VERSION"), key=len)
-        if not names:
-            sys.exit(f"{zp} 裡沒有 VERSION")
-        return z.read(names[0]).decode().strip()
-
-
-def main(out=OUT, kit_zip=None):
-    if kit_zip is None:
-        # 預設路徑：站上 kit 必須等於 KIT_VERSION（文件對照的版本）；kit 升版要同時改文件與 KIT_VERSION
-        kit_zip = find_kit_zip()
-        if kit_version(kit_zip) != pinned_kit_version():
-            sys.exit(f"{kit_zip} 是 kit {kit_version(kit_zip)}，KIT_VERSION 是 {pinned_kit_version()}："
-                     f"換成對應版本的 kit zip，或確認文件已跟上新版 kit 後再改 KIT_VERSION")
+def main(out=OUT):
     if os.path.exists(out):
         if not os.path.exists(os.path.join(out, MARK)):
             sys.exit(f"{out} 已存在且不是本腳本產的，不覆蓋")
@@ -313,7 +312,6 @@ def main(out=OUT, kit_zip=None):
     open(os.path.join(out, MARK), "w").write("build_site.py 產物；整個資料夾每次重建，不要手改\n")
 
     main_md, cover = prep(open(os.path.join(DOCS, MAIN + ".md"), encoding="utf-8").read())
-    quick_md, qcover = prep(open(os.path.join(DOCS, QUICK + ".md"), encoding="utf-8").read())
     meta = strip_tags(cover.get("meta", ""))
     mv = re.search(r"v[\d.]+", meta)
     version = mv.group(0) if mv else "—"
@@ -322,7 +320,6 @@ def main(out=OUT, kit_zip=None):
     site = SITE_NAME
 
     main_frag = renumber(md2html(main_md))
-    quick_frag = renumber(md2html(quick_md), quick=True)
 
     # 切頁：主文每個 h2 一頁，h2 前的前言＝首頁
     cuts = [m.start() for m in re.finditer(r"<h2 ", main_frag)]
@@ -345,8 +342,7 @@ def main(out=OUT, kit_zip=None):
     onboard = load_onboarding()
     ob_pages = []  # (fname, title, body, group)
     for ob in onboard:
-        # {{KIT_ZIP}}：快速上手的提示詞要寫出確切檔名，隨 kit 版本自動帶入
-        frag = step_labels(md2html(ob["md"].replace("{{KIT_ZIP}}", f"web66-skill-kit-{kit_version(kit_zip)}.zip")))
+        frag = step_labels(md2html(ob["md"]))
         ob_pages.append((ob["slug"] + ".html", ob["title"],
                          f'<h1 class="title">{html.escape(ob["title"])}</h1><p class="lede">{html.escape(ob["summary"])}</p>'
                          f'{linker(wrap_tables(frag))}', ob["group"]))
@@ -354,15 +350,15 @@ def main(out=OUT, kit_zip=None):
     def cards_html(cards):
         return "".join(f'<a class="card" href="{u}"><span class="card-t">{html.escape(t)}</span><span class="card-d">{html.escape(d)}</span></a>' for u, t, d in cards)
 
-    # 首頁：分流（專屬頁項目／外部服務接入），不放版本說明
+    # 首頁：分流（部署在平台／部署在外部），不放版本說明
     first = {g: next(ob for ob in onboard if ob["group"] == g) for g in ONBOARD_GROUPS}
-    routes = [(first["專屬頁項目"]["slug"] + ".html", "我要做專屬頁項目",
-               "工具頁與後端跑在平台上。" + first["專屬頁項目"]["summary"]),
-              (first["外部服務接入"]["slug"] + ".html", "我已有自己的服務",
-               "程式跑在自家主機，使用者從平台以 SSO 進入。" + first["外部服務接入"]["summary"])]
-    more = [("quickstart.html", "架構總覽", "一頁看懂項目、平台、外部產品之間怎麼交換資料"),
-            (pages[0][0], "參考手冊", "完整規則：十五章＋附錄，查細節用"),
-            ("downloads.html", "下載", "kit、PDF／Word、JSON Schema 與範例"),
+    routes = [(first["部署在平台"]["slug"] + ".html", "我要做部署在平台的服務項目",
+               "你交封包，工具頁與後端跑在平台上。" + first["部署在平台"]["summary"]),
+              (first["部署在外部"]["slug"] + ".html", "我已有自己的服務（部署在外部）",
+               "程式跑在自家主機，使用者從平台以 SSO 進入。" + first["部署在外部"]["summary"])]
+    more = [("status.html", "目前開放狀態", "現在能用哪些連線與能力"),
+            ("ch1.html", "基本規則", "金鑰、介面、外部內容與用量回報四項規則"),
+            ("downloads.html", "下載", "PDF／Word 離線版"),
             ("changelog.html", "修訂紀錄", "各版本改了什麼")]
     # 前言拆兩半：版本說明（blockquote）→ 修訂紀錄頁；其餘（適用範圍、與《交件須知》的關係）留首頁
     notes = "".join(re.findall(r"<blockquote>.*?</blockquote>", preface, flags=re.S))
@@ -375,68 +371,44 @@ def main(out=OUT, kit_zip=None):
                   f'<div class="cards">{start_card}</div>'
                   f'<div class="cards">{cards_html(routes)}</div>'
                   f'<h2 id="more">其他文件</h2><div class="cards">{cards_html(more)}</div>'
-                  f'<h2 id="about">關於參考手冊</h2><p class="meta">{cover.get("title", "")}　{cover.get("meta", "")}</p>{linker(wrap_tables(about))}')
+                  f'<h2 id="about">關於本文件</h2><p class="meta">{cover.get("title", "")}　{cover.get("meta", "")}</p>{linker(wrap_tables(about))}')
     # 舊版附錄 H（修訂對照）搬到修訂紀錄頁，接在版本說明之後
     appendix_h = md2html(open(os.path.join(DOCS, "修訂對照.md"), encoding="utf-8").read())
     changelog_body = (f'<h1 class="title">修訂紀錄</h1><p class="lede">參考手冊（{html.escape(strip_tags(cover.get("title", "")))}）各版本的變更，新的在上。</p>'
                       f'{linker(wrap_tables(notes))}'
                       f'{linker(wrap_tables(appendix_h))}')
 
-    quick_body = (f'<h1 class="title">架構總覽</h1><p class="lede">{qcover.get("sub", "")}</p>'
-                  f'<p class="meta">{qcover.get("meta", "")}</p>{linker(wrap_tables(quick_frag))}')
-
-    # 下載與結構定義
+    # 下載：repo 根的 PDF／Word（存在才列）＋範例項目 zip（範例/*/manifest.yaml 逐一打包）
     dl = []
-    kit_name = f"web66-skill-kit-{kit_version(kit_zip)}.zip"
-    shutil.copy2(kit_zip, os.path.join(out, "downloads", kit_name))
-    dl.append(kit_name)
-    for src in [os.path.join(DOCS, MAIN + ".pdf"), os.path.join(DOCS, MAIN + ".docx"),
-                os.path.join(DOCS, QUICK + ".pdf"), latest(os.path.join(DOCS, MAIN + "-v*.zip"))]:
-        if src and os.path.exists(src):
+    for src in [os.path.join(DOCS, MAIN + ".pdf"), os.path.join(DOCS, MAIN + ".docx")]:
+        if os.path.exists(src):
             shutil.copy2(src, os.path.join(out, "downloads", os.path.basename(src)))
             dl.append(os.path.basename(src))
-    sch_md = []
-    sch_root = os.path.join(DOCS, "schemas")
-    for root, _, fs in sorted(os.walk(sch_root)):
-        for n in sorted(fs):
-            if not n.endswith(".json"):
-                continue
-            rel = os.path.relpath(os.path.join(root, n), sch_root)
-            dst = os.path.join(out, "downloads", "schemas", rel)
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.copy2(os.path.join(root, n), dst)
-            body = open(os.path.join(root, n), encoding="utf-8").read().rstrip()
-            sch_md.append(f"### {rel}\n\n[下載](downloads/schemas/{rel})\n\n```json\n{body}\n```\n")
-    # actions 片段（附錄 B）以 kit 內的標準檔為唯一來源，不在文件手寫，避免漂移
-    with zipfile.ZipFile(kit_zip) as z:
-        src = next((n for n in z.namelist() if n.endswith("/" + ACTIONS_SCHEMA_IN_KIT)), None)
-        if not src:
-            sys.exit(f"kit zip 缺 {ACTIONS_SCHEMA_IN_KIT}（附錄 B 的下載檔來源）")
-        body = json.dumps(json.loads(z.read(src).decode("utf-8")), ensure_ascii=False, indent=1)
-    dst = os.path.join(out, "downloads", "schemas", ACTIONS_SCHEMA_NAME)
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
-    open(dst, "w", encoding="utf-8").write(body + "\n")
-    sch_md.append(f"### {ACTIONS_SCHEMA_NAME}\n\nresponse.json 的 `actions` 片段（附錄 B），由 kit 產出。[下載](downloads/schemas/{ACTIONS_SCHEMA_NAME})\n")
+    for mf in sorted(glob.glob(os.path.join(EXAMPLE_DIR, "*", "manifest.yaml"))):
+        dl.append(pack_example(os.path.dirname(mf), os.path.join(out, "downloads")))
     size = lambda f: f"{os.path.getsize(os.path.join(out, 'downloads', f)) / 1048576:.1f} MB"
     dl_rows = "".join(f'<tr><td><a href="downloads/{html.escape(f)}" download>{html.escape(f)}</a></td><td>{size(f)}</td></tr>' for f in dl)
-    sch_frag = md2html("\n".join(sch_md))
-    sch_frag = re.sub(r'<h3 id="[^"]*">(.*?)</h3>', lambda m: f'<h3 id="schema-{re.sub(r"[^a-z0-9]+", "-", strip_tags(m.group(1)).lower()).strip("-")}">{m.group(1)}</h3>', sch_frag)
-    dl_body = (f'<h1 class="title">下載與結構定義</h1><p class="lede">開發工具包（Kit）與規格文件；PDF／Word 與網站的參考手冊同源。</p>'
-               f'<h2 id="files">檔案</h2><div class="table-wrap"><table><thead><tr><th>檔案</th><th>大小</th></tr></thead><tbody>{dl_rows}</tbody></table></div>'
-               f'<h2 id="schemas">結構定義（JSON Schema）與範例</h2>{sch_frag}')
+    dl_body = (f'<h1 class="title">下載</h1><p class="lede">規格文件的離線版（PDF／Word）與範例項目，與網站內容同源。</p>'
+               f'<h2 id="files">檔案</h2><div class="table-wrap"><table><thead><tr><th>檔案</th><th>大小</th></tr></thead><tbody>{dl_rows}</tbody></table></div>')
 
     # 目錄分組
-    groups = [("開始", [("index.html", "總覽")] + [(f, t) for f, t, _, g in ob_pages if g == "開始"] +
-               [("quickstart.html", "架構總覽"), ("changelog.html", "修訂紀錄")]),
-              ("專屬頁項目", [(f, t) for f, t, _, g in ob_pages if g == "專屬頁項目"]),
-              ("外部服務接入", [(f, t) for f, t, _, g in ob_pages if g == "外部服務接入"] +
-               [("ch15.html", "外部託管規則（第十五章）"), ("appendix-g.html", "SSO 與用量回報 API（附錄 G）")]),
-              ("參考手冊", [(f, nav_label(t)) for f, t, _, g in pages if g == "參考手冊"]),
-              ("附錄", [(f, nav_label(t)) for f, t, _, g in pages if g == "附錄"]),
-              ("資源", [("downloads.html", "下載與結構定義")])]
-    order = [("index.html", "總覽", index_body, "開始")] + ob_pages + \
-            [("quickstart.html", "架構總覽", quick_body, "開始"), ("changelog.html", "修訂紀錄", changelog_body, "開始")] + \
-            [(f, t, None, g) for f, t, _, g in pages] + [("downloads.html", "下載與結構定義", dl_body, "資源")]
+    ob_of = lambda grp: [(f, t) for f, t, _, g in ob_pages if g == grp]
+    page_title = {f: t for f, t, _, _ in pages}
+    groups = [("開始", [("index.html", "總覽")] + ob_of("開始") + [("changelog.html", "修訂紀錄")]),
+              ("部署在平台", ob_of("部署在平台")),
+              ("部署在外部", ob_of("部署在外部") +
+               [("ch15.html", "部署在外部的規則（第十五章）"), ("appendix-g.html", "SSO 與用量回報 API（附錄 G）")]),
+              ("參考", [("ch1.html", "基本規則"), ("appendix-d.html", "名詞")]),
+              ("資源", [("downloads.html", "下載")])]
+    # 順序＝上一頁／下一頁；每頁只屬於一個群組，crumb 跟著所在群組
+    bodies = {"index.html": index_body, "changelog.html": changelog_body, "downloads.html": dl_body}
+    ob_body = {f: b for f, _, b, _ in ob_pages}
+    order = []
+    for gname, items in groups:
+        for fname, label in items:
+            order.append((fname, label if fname in bodies or fname in ob_body else page_title[fname],
+                          bodies.get(fname, ob_body.get(fname)), gname))
+    assert {f for f, _, _, _ in order} >= {f for f, _, _, _ in pages}, "主文有頁沒進導覽"
     frags = {f: fr for f, _, fr, _ in pages}
 
     index = []
@@ -465,7 +437,7 @@ def main(out=OUT, kit_zip=None):
     for a in ("site.css", "site.js"):
         shutil.copy2(os.path.join(HERE, "site", a), os.path.join(out, "assets", a))
 
-    print(f"site：{out}（{len(order)} 頁、搜尋 {len(index)} 段、下載 {len(dl)} 檔；版本 {version}；kit {kit_name}）")
+    print(f"site：{out}（{len(order)} 頁、搜尋 {len(index)} 段、下載 {len(dl)} 檔；版本 {version}）")
     print(f"開啟：open '{os.path.join(out, 'index.html')}'")
 
 

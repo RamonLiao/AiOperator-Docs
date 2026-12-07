@@ -6,7 +6,13 @@ site-publish/
 !build-spec/reference.docx
 *.zip
 __pycache__/
+# 在 範例/ 跑測試產生的目錄
+node_modules/
+.pytest_cache/
+.venv/
 .DS_Store
+# 只放本機的測試清單
+build-spec/testdata/*.local.txt
 # 本機設定、金鑰
 *.pem
 *.env
