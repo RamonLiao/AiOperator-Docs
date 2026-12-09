@@ -353,7 +353,7 @@ def main(out=OUT):
     # 首頁：分流（部署在平台／部署在外部），不放版本說明
     first = {g: next(ob for ob in onboard if ob["group"] == g) for g in ONBOARD_GROUPS}
     routes = [(first["部署在平台"]["slug"] + ".html", "我要做部署在平台的服務項目",
-               "你交封包，工具頁與後端跑在平台上。" + first["部署在平台"]["summary"]),
+               "工具頁與後端跑在平台上。" + first["部署在平台"]["summary"]),
               (first["部署在外部"]["slug"] + ".html", "我已有自己的服務（部署在外部）",
                "程式跑在自家主機，使用者從平台以 SSO 進入。" + first["部署在外部"]["summary"])]
     more = [("status.html", "目前開放狀態", "現在能用哪些連線與能力"),

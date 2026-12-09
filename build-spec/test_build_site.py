@@ -403,6 +403,19 @@ class BuildSite(unittest.TestCase):
             text = strip(open(p, encoding="utf-8").read())
             self.assertEqual([w for w in banned if w in text], [], os.path.basename(p))
 
+    def test_index_cards_no_repeat(self):
+        # be3ab69 修過、v3.0.0 改名時又回退：前綴與入門 summary 各寫一次「交封包」
+        for d in re.findall(r'<span class="card-d">(.*?)</span>', self.read("index.html")):
+            self.assertLessEqual(d.count("交封包"), 1, d)
+
+    def test_no_hub_term(self):
+        # 對外一律稱「平台」；GitHub／HubSpot 不算
+        for p in sorted(glob.glob(os.path.join(self.site, "*.html"))):
+            if os.path.basename(p) == "changelog.html":
+                continue
+            text = strip(open(p, encoding="utf-8").read())
+            self.assertEqual(re.findall(r"(?<![A-Za-z])Hub(?![A-Za-z])", text), [], os.path.basename(p))
+
     def test_status_has_line_conn(self):
         t = strip(self.read("status.html"))
         self.assertIn("conn: line", t)
