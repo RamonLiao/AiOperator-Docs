@@ -358,7 +358,7 @@ def main(out=OUT):
                "程式跑在自家主機，使用者從平台以 SSO 進入。" + first["部署在外部"]["summary"])]
     more = [("status.html", "目前開放狀態", "現在能用哪些連線與能力"),
             ("ch1.html", "基本規則", "金鑰、介面、外部內容與用量回報四項規則"),
-            ("downloads.html", "下載", "PDF／Word 離線版"),
+            ("downloads.html", "下載", "開發新手包、範例項目、PDF／Word 離線版"),
             ("changelog.html", "修訂紀錄", "各版本改了什麼")]
     # 前言拆兩半：版本說明（blockquote）→ 修訂紀錄頁；其餘（適用範圍、與《交件須知》的關係）留首頁
     notes = "".join(re.findall(r"<blockquote>.*?</blockquote>", preface, flags=re.S))
@@ -388,7 +388,11 @@ def main(out=OUT):
         dl.append(pack_example(os.path.dirname(mf), os.path.join(out, "downloads")))
     size = lambda f: f"{os.path.getsize(os.path.join(out, 'downloads', f)) / 1048576:.1f} MB"
     dl_rows = "".join(f'<tr><td><a href="downloads/{html.escape(f)}" download>{html.escape(f)}</a></td><td>{size(f)}</td></tr>' for f in dl)
-    dl_body = (f'<h1 class="title">下載</h1><p class="lede">規格文件的離線版（PDF／Word）與範例項目，與網站內容同源。</p>'
+    starter = "https://github.com/RamonLiao/AiOperator-Starter"
+    dl_body = (f'<h1 class="title">下載</h1><p class="lede">開發新手包、範例項目與規格文件的離線版（PDF／Word），與網站內容同源。</p>'
+               f'<h2 id="starter">開發新手包</h2>'
+               f'<p>部署在平台的服務項目請用開發新手包 <a href="{starter}">AiOperator-Starter</a> 開工：內含範例項目、本機預覽（沙箱 iframe 與內容安全限制與平台相同）、測試與打包工具，以及給 AI 開發工具讀的 <code>AGENTS.md</code>。用法見<a href="quickstart-ai.html">快速上手</a>。</p>'
+               f'<pre><code>git clone {starter}.git</code></pre>'
                f'<h2 id="files">檔案</h2><div class="table-wrap"><table><thead><tr><th>檔案</th><th>大小</th></tr></thead><tbody>{dl_rows}</tbody></table></div>')
 
     # 目錄分組

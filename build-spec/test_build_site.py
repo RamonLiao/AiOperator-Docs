@@ -175,7 +175,27 @@ class BuildSite(unittest.TestCase):
         self.assertEqual([f for f in dl if f.endswith(".zip")], ["daily_note-1.0.0.zip"])
         s = self.read("downloads.html")
         self.assertIn('href="downloads/daily_note-1.0.0.zip"', s)
-        self.assertIn("規格文件的離線版（PDF／Word）與範例項目，與網站內容同源。", strip(s))
+        self.assertIn("開發新手包、範例項目與規格文件的離線版（PDF／Word），與網站內容同源。", strip(s))
+
+    def test_starter_is_the_entry(self):
+        """新手入口是開發新手包：下載頁與入門頁連得到；提示詞叫 AI 先讀 AGENTS.md（規則與網址在那裡，AI 才讀得到）。"""
+        url = 'href="https://github.com/RamonLiao/AiOperator-Starter"'
+        for f in ["downloads.html", "quickstart-ai.html", "start.html", "first-item.html", "platform-interface.html"]:
+            self.assertIn(url, self.read(f), f)
+        prompts = re.findall(r"<pre[^>]*><code>(.*?)</code></pre>", self.read("quickstart-ai.html"), flags=re.S)
+        ai = [p for p in prompts if "請先讀" in p]
+        self.assertEqual(len(ai), 2, "快速上手要有示範、自己的項目兩份提示詞")
+        for p in ai:
+            self.assertIn("AGENTS.md", p)
+
+    def test_onboarding_no_stale_preview_claims(self):
+        # 開發新手包 v0.1 已提供本機預覽、要求 Node 22：入門不得再寫本機預覽準備中或 Node.js 20
+        for p in sorted(glob.glob(os.path.join(self.site, "*.html"))):
+            if os.path.basename(p) == "changelog.html":
+                continue
+            t = strip(open(p, encoding="utf-8").read())
+            self.assertNotIn("本機預覽準備中", t, os.path.basename(p))
+            self.assertNotIn("Node.js 20", t, os.path.basename(p))
 
     def test_example_zip_structure(self):
         """封包結構是開發者照抄的樣板：必備檔、manifest／ops／router 三者一致（spec §5、§7）。"""
