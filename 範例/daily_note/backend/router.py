@@ -1,4 +1,4 @@
-"""每日工作記事：三支 API。身分標頭只用來記 log，資料範圍由 KV token 決定。"""
+"""每日工作記事：四支 API。身分標頭只用來記 log，資料範圍由 KV token 決定。"""
 import logging
 import re
 
@@ -65,6 +65,17 @@ async def list_notes(request: Request):
     except KVError as exc:
         raise _kv_http_error(exc) from None
     return {"days": [k[len(PREFIX):] for k in keys]}
+
+
+@router.get("/note")
+async def get_note(request: Request, day: str | None = None):
+    _log_identity(request, "get_note")
+    day = _check_day(day)
+    try:
+        text = await KV(request).get(PREFIX + day)
+    except KVError as exc:
+        raise _kv_http_error(exc) from None
+    return {"text": text if isinstance(text, str) else ""}
 
 
 @router.put("/note")

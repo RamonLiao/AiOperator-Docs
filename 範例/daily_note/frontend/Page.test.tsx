@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 vi.mock('./api', () => ({
+  getNote: vi.fn(),
   listNotes: vi.fn(),
   saveNote: vi.fn(),
   summarize: vi.fn(),
@@ -13,6 +14,8 @@ import Page from './Page'
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 
 beforeEach(() => {
+  vi.mocked(api.getNote).mockReset()
+  vi.mocked(api.getNote).mockResolvedValue('')
   vi.mocked(api.saveNote).mockReset()
   vi.mocked(api.summarize).mockReset()
 })
@@ -94,4 +97,78 @@ it('再次整理失敗時不留著上一次的摘要', async () => {
   }
   await screen.findByRole('alert')
   expect(screen.queryByText('- 舊摘要')).toBeNull()
+})
+
+it('開頁讀回今天已存的記事並填入文字框', async () => {
+  // 為什麼重要：只寫不讀會讓使用者以為內容沒存到，重開頁後再存一次就把舊內容蓋掉
+  vi.mocked(api.getNote).mockResolvedValue('早上完成報價單')
+  render(<Page locked={false} />)
+  await waitFor(() => expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('早上完成報價單'))
+  expect(api.getNote).toHaveBeenCalledWith(expect.stringMatching(DAY))
+})
+
+it('讀回完成前使用者已輸入的字不被覆蓋', async () => {
+  let done!: (t: string) => void
+  vi.mocked(api.getNote).mockReturnValue(new Promise<string>((r) => (done = r)))
+  render(<Page locked={false} />)
+  write('我先打的字')
+  done('舊內容')
+  await new Promise((r) => setTimeout(r, 0))
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('我先打的字')
+})
+
+it('讀回失敗時顯示一行提示，仍可輸入與儲存', async () => {
+  vi.mocked(api.getNote).mockRejectedValue(new Error('x'))
+  vi.mocked(api.saveNote).mockResolvedValue()
+  render(<Page locked={false} />)
+  await screen.findByText(/讀不到先前儲存的內容/)
+  write('照樣能寫')
+  fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+  await screen.findByText('已儲存')
+})
+
+it('先儲存失敗、再儲存成功：只剩「已儲存」，舊錯誤清掉', async () => {
+  vi.mocked(api.saveNote).mockRejectedValueOnce(new Error('儲存服務暫時無法使用。請稍後再試。')).mockResolvedValueOnce()
+  render(<Page locked={false} />)
+  write('內容')
+  fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+  await screen.findByRole('alert')
+  fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+  await screen.findByText('已儲存')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('摘要失敗的錯誤，在下一次儲存開始時清掉', async () => {
+  vi.mocked(api.summarize).mockRejectedValue(new Error('摘要服務暫時無法使用，這次不會扣點。請稍後再試。'))
+  vi.mocked(api.saveNote).mockResolvedValue()
+  render(<Page locked={false} />)
+  fireEvent.click(screen.getByRole('button', { name: '整理摘要（會扣點）' }))
+  fireEvent.click(screen.getByRole('button', { name: '確認送出' }))
+  await screen.findByRole('alert')
+  write('內容')
+  fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+  await screen.findByText('已儲存')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('儲存失敗的錯誤，在按「整理摘要」與「取消」時清掉', async () => {
+  vi.mocked(api.saveNote).mockRejectedValue(new Error('儲存失敗'))
+  render(<Page locked={false} />)
+  write('內容')
+  fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+  await screen.findByRole('alert')
+  fireEvent.click(screen.getByRole('button', { name: '整理摘要（會扣點）' }))
+  expect(screen.queryByRole('alert')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+  await screen.findByRole('alert')
+  fireEvent.click(screen.getByRole('button', { name: '取消' }))
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('locked 切換 false→true→false，未儲存的輸入保留', () => {
+  const { rerender } = render(<Page locked={false} />)
+  write('還沒存的內容')
+  rerender(<Page locked={true} />)
+  rerender(<Page locked={false} />)
+  expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('還沒存的內容')
 })

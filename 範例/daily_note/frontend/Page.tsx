@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { saveNote, summarize } from './api'
+import { useEffect, useState } from 'react'
+import { getNote, saveNote, summarize } from './api'
 
 function today(): string {
   const d = new Date()
@@ -25,10 +25,28 @@ export default function Page({
   const [busy, setBusy] = useState(false)
   const [summary, setSummary] = useState('')
   const [summaryError, setSummaryError] = useState('')
+  const [loadError, setLoadError] = useState('')
+
+  // 開頁讀回今天已存的記事；使用者若已先開始輸入就不覆蓋。讀取失敗不擋輸入，只提示一行。
+  useEffect(() => {
+    let alive = true
+    getNote(day)
+      .then((t) => alive && t && setText((cur) => cur || t))
+      .catch(() => alive && setLoadError('讀不到先前儲存的內容，仍可直接輸入。'))
+    return () => {
+      alive = false
+    }
+  }, [day])
+
+  // 每次新操作開始都先清掉上一次的錯誤，避免舊訊息和新結果並存
+  function clearErrors() {
+    setSaveError('')
+    setSummaryError('')
+  }
 
   async function onSave() {
     setSaved(false)
-    setSaveError('')
+    clearErrors()
     setSaving(true)
     try {
       await saveNote(day, text)
@@ -43,7 +61,7 @@ export default function Page({
   async function onConfirm() {
     setConfirming(false)
     setSummary('')
-    setSummaryError('')
+    clearErrors()
     setBusy(true)
     try {
       setSummary(await summarize(day))
@@ -72,6 +90,7 @@ export default function Page({
         >
           {saving ? '儲存中…' : '儲存'}
         </button>
+        {loadError && <p role="status" className="text-sm text-muted-foreground">{loadError}</p>}
         {saved && <p className="text-sm text-primary">已儲存</p>}
         {saveError && (
           <p role="alert" className="text-sm text-destructive">
@@ -85,7 +104,10 @@ export default function Page({
         <button
           className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"
           disabled={locked || busy}
-          onClick={() => setConfirming(true)}
+          onClick={() => {
+            clearErrors()
+            setConfirming(true)
+          }}
         >
           整理摘要（會扣點）
         </button>
@@ -99,7 +121,13 @@ export default function Page({
             >
               確認送出
             </button>
-            <button className="rounded-md border px-3 py-1" onClick={() => setConfirming(false)}>
+            <button
+              className="rounded-md border px-3 py-1"
+              onClick={() => {
+                clearErrors()
+                setConfirming(false)
+              }}
+            >
               取消
             </button>
           </div>

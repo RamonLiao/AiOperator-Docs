@@ -4,6 +4,7 @@ import httpx
 from starlette.requests import Request
 
 from backend import kv as kv_mod
+from backend import router as router_mod
 from backend.kv import KV, KVError
 
 H = {
@@ -105,3 +106,37 @@ def test_kv_get_404_is_none(monkeypatch):
     monkeypatch.setenv("AIP_CALLBACK_URL", "http://callback.test/cb")
     _patch_transport(monkeypatch, lambda r: httpx.Response(404, json={"error": "not_found"}))
     assert asyncio.run(KV(_request()).get("note:2026-12-06")) is None
+
+
+def test_get_note_returns_saved_text(client):
+    # 為什麼重要：前端開頁要把今天已存的內容讀回文字框
+    _save(client, text="早上完成報價單")
+    r = client.get("/note", params={"day": "2026-12-06"}, headers=H)
+    assert r.status_code == 200
+    assert r.json() == {"text": "早上完成報價單"}
+
+
+def test_get_note_missing_is_empty_text(client):
+    r = client.get("/note", params={"day": "2026-12-06"}, headers=H)
+    assert r.status_code == 200
+    assert r.json() == {"text": ""}
+
+
+def test_get_note_bad_day(client):
+    assert client.get("/note", headers=H).status_code == 400
+    assert client.get("/note", params={"day": "12/06"}, headers=H).status_code == 400
+
+
+def test_summary_without_api_key_logs_variable_name(client, monkeypatch, caplog):
+    # 為什麼重要：畫面只說「暫時無法使用」，維運得在 log 看到缺哪個變數；值不能出現在 log
+    from backend import summary as summary_mod
+
+    monkeypatch.setattr(router_mod, "summarize", summary_mod.summarize)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    _save(client)
+    with caplog.at_level("ERROR", logger="daily_note"):
+        r = client.post("/summary", json={"day": "2026-12-06"}, headers=H)
+    assert r.status_code == 502
+    assert "摘要服務暫時無法使用，這次不會扣點。請稍後再試。" in r.json()["detail"]
+    assert "OPENAI_API_KEY" in caplog.text
+    assert "OPENAI_API_KEY" not in r.text
