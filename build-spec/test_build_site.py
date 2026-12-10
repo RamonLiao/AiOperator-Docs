@@ -448,6 +448,8 @@ UTF8 = "en_US.UTF-8"   # 這台 /bin/bash 3.2 在 UTF-8 下會把緊接的全形
 
 FAKE_BUILD = r'''import os, sys
 open(os.environ["FAKE_BUILD_MARK"], "a").write("called\n")
+if os.environ.get("FAKE_ORDER_LOG"):
+    open(os.environ["FAKE_ORDER_LOG"], "a").write("site\n")
 prefix = sys.argv[sys.argv.index("--publish") + 1]
 pub = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "site-publish")
 d = os.path.join(pub, prefix)
@@ -458,6 +460,17 @@ for i in range(int(os.environ["FAKE_N_HTML"])):
 open(os.path.join(d, "assets", "site.css"), "w").write("x")
 if os.environ.get("FAKE_ENTRY", "1") == "1":
     open(os.path.join(pub, prefix + ".html"), "w").write("x")
+'''
+# 假 build.py：記順序；FAKE_SPEC_FAIL=1 模擬產 PDF 失敗；否則在 repo 根寫出 PDF／Word
+FAKE_SPEC_BUILD = r'''import os, sys
+if os.environ.get("FAKE_ORDER_LOG"):
+    open(os.environ["FAKE_ORDER_LOG"], "a").write("spec " + " ".join(sys.argv[1:]) + "\n")
+if os.environ.get("FAKE_SPEC_FAIL") == "1":
+    sys.exit("pandoc 失敗")
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if os.environ.get("FAKE_SPEC_EMPTY") != "1":
+    for ext in ("pdf", "docx"):
+        open(os.path.join(root, "項目開發規格-承包商版." + ext), "w").write("x")
 '''
 FAKE_SCP = r'''import os, shutil, sys, tarfile
 src, dst = sys.argv[-2], os.path.join(os.environ["FAKE_REMOTE_HOME"], sys.argv[-1].split(":", 1)[1])
@@ -521,7 +534,7 @@ class DeployScript(unittest.TestCase):
         return self.SCRIPT if self.SCRIPT is not None else rd(DEPLOY_SH)
 
     def run_deploy(self, prefix="documents", conf_prefix=True, env=None, n_html=18, entry=True,
-                   online=None, drop_one=False, origin_broken=False):
+                   online=None, drop_one=False, origin_broken=False, old_python=False):
         """回傳 (CompletedProcess, aws 呼叫清單, build_site 有沒有被呼叫, repo 的 tag, scp 目的檔名, 遠端家目錄剩下的檔)。"""
         with tempfile.TemporaryDirectory() as root:
             j = lambda *p: os.path.join(root, *p)  # noqa: E731
@@ -538,8 +551,9 @@ class DeployScript(unittest.TestCase):
             with open(j("repo", "build-spec", "deploy-docs-s3.sh"), "w", encoding="utf-8") as f:
                 f.write(self.script_text())
             wr(j("repo", "build-spec", "build_site.py"), FAKE_BUILD)
+            wr(j("repo", "build-spec", "build.py"), FAKE_SPEC_BUILD)
             wr(j("repo", "項目開發規格-承包商版.md"), '<p class="meta">測試 v9.9.9</p>\n')
-            wr(j("repo", ".gitignore"), "site-publish/\n")
+            wr(j("repo", ".gitignore"), "site-publish/\n*.pdf\n*.docx\n")
             git("init", "-q", "--bare", "-b", "main", j("origin.git"))
             git("init", "-q", "-b", "main", repo)
             git("-C", repo, "add", ".")
@@ -551,7 +565,12 @@ class DeployScript(unittest.TestCase):
             for name, body in (("scp", FAKE_SCP), ("aws", FAKE_AWS)):
                 wr(j("bin", name), f"#!{sys.executable}\n" + body)
             wr(j("bin", "ssh"), FAKE_SSH)
-            os.symlink(sys.executable, j("bin", "python3"))
+            if old_python:   # 模擬 PATH 上的 python3 是 3.11 以下：只有版本檢查回 1，其餘照常
+                wr(j("bin", "python3"), '#!/bin/bash\n[ "$1" = -c ] && [[ "$2" == *version_info* ]] && exit 1\n'
+                   f'exec {sys.executable} "$@"\n')
+                os.chmod(j("bin", "python3"), 0o755)
+            else:
+                os.symlink(sys.executable, j("bin", "python3"))
             for name in ("scp", "aws", "ssh"):
                 os.chmod(j("bin", name), 0o755)
             conf = j("deploy.conf")
@@ -589,6 +608,31 @@ class DeployScript(unittest.TestCase):
         self.assertIn("PREFIX", r.stderr)
         self.assertNotIn("fatal", r.stderr)
         self.assertFalse(built)
+
+    def test_deploy_builds_pdf_before_site(self):
+        """下載區 PDF／Word 是未追蹤產物：發版（含 DRYRUN）先跑 build.py（帶封面版本號），再建站。"""
+        for dry in ("", "1"):
+            with tempfile.TemporaryDirectory() as t:
+                log = os.path.join(t, "order.log")
+                r, calls, built, _, _, _ = self.run_deploy(env={"FAKE_ORDER_LOG": log, "DRYRUN": dry})
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(rd(log).splitlines(), ["spec --version v9.9.9", "site"], dry)
+                self.assertIn("項目開發規格-承包商版.pdf", r.stdout)
+
+    def test_deploy_stops_when_pdf_build_fails(self):
+        """build.py 失敗或沒產出檔案：不建站、不碰 S3、不打 tag。"""
+        for env in ({"FAKE_SPEC_FAIL": "1"}, {"FAKE_SPEC_EMPTY": "1"}):
+            r, calls, built, tags, scp, _ = self.run_deploy(env=env)
+            self.assertNotEqual(r.returncode, 0, env)
+            self.assertFalse(built, env)
+            self.assertEqual((calls, tags, scp), ([], [], []), env)
+
+    def test_deploy_requires_python_312(self):
+        r, calls, built, tags, _, _ = self.run_deploy(old_python=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("3.12", r.stderr)
+        self.assertFalse(built)
+        self.assertEqual((calls, tags), ([], []))
 
     def test_deploy_prefix_env_not_leaked(self):
         """設定檔沒寫 PREFIX 時，shell 環境的 PREFIX 不得漏進來（--delete 會指到同桶別的前端）。"""

@@ -37,6 +37,9 @@ case "${DOCS_FIRST_DEPLOY:-}" in
   1) FIRST=1 ;;
   *) echo "DOCS_FIRST_DEPLOY 只能是 1 或不設／0：'${DOCS_FIRST_DEPLOY}'，中止" >&2; exit 1 ;;
 esac
+# build.py（PDF／Word）需要 Python 3.12 以上；沿用 PATH 上的 python3，版本不夠就在任何動作之前停下
+python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 1)' 2>/dev/null \
+  || { echo "python3 版本不足（需要 3.12 以上，build.py 產 PDF／Word 要用）：$(python3 --version 2>&1)，中止" >&2; exit 1; }
 HOST="$DEPLOY_HOST"
 KEY="$DEPLOY_KEY"
 SSH_OPTS=(-i "$KEY" -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15)
@@ -54,6 +57,12 @@ HEAD_SHA="$("${GIT[@]}" rev-parse HEAD)"
 if TAG_SHA="$("${GIT[@]}" rev-parse -q --verify "refs/tags/$TAG^{commit}")"; then
   [ "$TAG_SHA" = "$HEAD_SHA" ] || { echo "$TAG 已指向別的 commit（${TAG_SHA:0:7}）：內容有改就升封面版本號再部署" >&2; exit 1; }
 fi
+# 下載區的 PDF／Word 是未追蹤的產物：每次發版（含 DRYRUN）先從原稿重產，失敗就停（set -e），不發舊檔
+python3 build.py --version "$VER"
+for f in "$DOCS/項目開發規格-承包商版.pdf" "$DOCS/項目開發規格-承包商版.docx"; do
+  [ -s "$f" ] || { echo "build.py 沒有產出 ${f}，中止" >&2; exit 1; }
+  echo "→ $(basename "$f")：$(du -h "$f" | cut -f1 | tr -d ' ')"
+done
 python3 build_site.py --publish "$PREFIX"
 # HTML 同步帶 --delete：本機產物不完整就會刪掉線上的頁，上傳前先確認入口頁與頁數
 [ -s "$DOCS/site-publish/${PREFIX}.html" ] || { echo "本機產物缺入口頁或是空檔：site-publish/${PREFIX}.html，中止" >&2; exit 1; }
