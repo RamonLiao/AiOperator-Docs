@@ -39,8 +39,12 @@ async def summarize(request: Request, text: str) -> str:
     except httpx.TimeoutException:
         # 等不到回應：平台可能已替送出的呼叫估價，畫面上不能說「不會扣點」
         raise CapError(504, "timeout") from None
-    except httpx.HTTPError:
+    except httpx.ConnectError:
+        # 連線沒建立＝請求沒送出，沒有費用
         raise CapError(503, "unavailable") from None
+    except httpx.HTTPError:
+        # 讀取中斷、通訊協定錯誤等：請求可能已送出，不能說「不會扣點」
+        raise CapError(502, "no_result") from None
     if resp.status_code != 200:
         try:
             code = str(resp.json().get("error", "unknown"))
@@ -50,4 +54,5 @@ async def summarize(request: Request, text: str) -> str:
     try:
         return resp.json()["output_text"].strip()
     except (ValueError, KeyError, AttributeError, TypeError):
-        raise CapError(502, "upstream") from None
+        # 平台回 200 但讀不出摘要：能力費可能已發生
+        raise CapError(502, "no_result") from None

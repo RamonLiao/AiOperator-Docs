@@ -167,14 +167,14 @@ class BuildSite(unittest.TestCase):
                ["quickstart.html", "kit-vs-package.html", "internal-flow.html"]
         self.assertEqual([f for f in gone if os.path.exists(os.path.join(self.site, f))], [])
         dl = os.listdir(os.path.join(self.site, "downloads"))
-        self.assertEqual([f for f in dl if f.endswith(".json") or (f.endswith(".zip") and f != "daily_note-1.0.0.zip")], [])
+        self.assertEqual([f for f in dl if f.endswith(".json") or (f.endswith(".zip") and f != "daily_note-1.1.0.zip")], [])
 
     def test_example_zip_in_downloads(self):
         """範例項目要能從下載頁取得；其他 zip（kit 等）不得出現。"""
         dl = os.listdir(os.path.join(self.site, "downloads"))
-        self.assertEqual([f for f in dl if f.endswith(".zip")], ["daily_note-1.0.0.zip"])
+        self.assertEqual([f for f in dl if f.endswith(".zip")], ["daily_note-1.1.0.zip"])
         s = self.read("downloads.html")
-        self.assertIn('href="downloads/daily_note-1.0.0.zip"', s)
+        self.assertIn('href="downloads/daily_note-1.1.0.zip"', s)
         self.assertIn("開發新手包、範例項目與規格文件的離線版（PDF／Word），與網站內容同源。", strip(s))
 
     def test_starter_is_the_entry(self):
@@ -200,12 +200,12 @@ class BuildSite(unittest.TestCase):
     def test_example_zip_structure(self):
         """封包結構是開發者照抄的樣板：必備檔、manifest／ops／router 三者一致（spec §5、§7）。"""
         import zipfile
-        zf = zipfile.ZipFile(os.path.join(self.site, "downloads", "daily_note-1.0.0.zip"))
+        zf = zipfile.ZipFile(os.path.join(self.site, "downloads", "daily_note-1.1.0.zip"))
         self.addCleanup(zf.close)
         names = zf.namelist()
         # Hub 要求必要檔在 zip 根目錄，不能多包一層資料夾
         self.assertEqual(names.count("manifest.yaml"), 1, names)
-        self.assertFalse([n for n in names if n.startswith("daily_note-1.0.0/")], names)
+        self.assertFalse([n for n in names if n.startswith("daily_note-1.1.0/")], names)
         rel = [n for n in names if not n.endswith("/")]
         for need in ["manifest.yaml", "SKILL.md", "ops.yaml", "env.example", "schemas/request.json",
                      "schemas/response.json", "backend/router.py", "backend/requirements.txt",
@@ -262,7 +262,7 @@ class BuildSite(unittest.TestCase):
                 o = os.path.join(t, f"out{i}")
                 os.makedirs(o)
                 fn = build_site.pack_example(cp, o)
-                self.assertEqual(fn, "daily_note-1.0.0.zip")
+                self.assertEqual(fn, "daily_note-1.1.0.zip")
                 outs.append(os.path.join(o, fn))
                 if i == 1:
                     time.sleep(1.1)

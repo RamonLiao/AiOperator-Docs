@@ -216,6 +216,42 @@ def test_summary_client_timeout_does_not_promise_no_charge(client, monkeypatch):
     assert "可能已扣" in r.json()["detail"]
 
 
+def test_summary_ambiguous_failures_do_not_promise_no_charge(client, monkeypatch):
+    # 為什麼重要：請求可能已送出（讀取中斷、通訊協定錯誤）、或平台回 200 但內容讀不出摘要時，
+    # 平台能力費可能已發生；畫面說「不會扣點」就是錯誤承諾。只有確定沒送出的連線失敗才可說不扣
+    _real_summarize(monkeypatch)
+    _save(client)
+    cur = {}
+    _patch_cap_transport(monkeypatch, lambda request: cur["h"](request))
+    cases = []
+    for exc in (httpx.ReadError("cut"), httpx.RemoteProtocolError("bad"), httpx.WriteError("w")):
+        def raiser(request, exc=exc):
+            raise exc
+
+        cases.append((type(exc).__name__, raiser))
+    for body in ({"usage": {}}, {"output_text": None}):
+        cases.append((str(body), _cap_handler([], 200, body)))
+    for name, handler in cases:
+        cur["h"] = handler
+        r = client.post("/summary", json={"day": "2026-12-06"}, headers=H)
+        assert "可能已扣" in r.json()["detail"], name
+        assert "不會扣點" not in r.json()["detail"], name
+
+
+def test_summary_connect_error_means_not_sent(client, monkeypatch):
+    # 連線都沒建立＝請求沒送出，才能說不會扣點
+    _real_summarize(monkeypatch)
+
+    def handler(request):
+        raise httpx.ConnectError("refused")
+
+    _patch_cap_transport(monkeypatch, handler)
+    _save(client)
+    r = client.post("/summary", json={"day": "2026-12-06"}, headers=H)
+    assert r.status_code == 503
+    assert "不會扣點" in r.json()["detail"]
+
+
 def test_summary_without_callback_logs_names_not_values(client, monkeypatch, caplog):
     # 為什麼重要：畫面只說「暫時無法使用」，維運得在 log 看到缺什麼；token 值不能出現在 log 或回應
     monkeypatch.setattr(router_mod, "summarize", summary_mod.summarize)
