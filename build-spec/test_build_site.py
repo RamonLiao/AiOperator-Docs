@@ -5,6 +5,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import build_site  # noqa: E402
+import build  # noqa: E402
 
 REF_HASH = os.path.join(HERE, "testdata", "ref-hash.json")
 ANCHORS = os.path.join(HERE, "testdata", "stable-anchors.json")
@@ -729,6 +730,37 @@ class DeployScript(unittest.TestCase):
         bad = [(i, m.group(0)) for i, l in enumerate(self.script_text().splitlines(), 1)
                for m in re.finditer(r"\$[A-Za-z_][A-Za-z0-9_]*(?=[^\x00-\x7f])", l)]
         self.assertEqual(bad, [])
+
+
+class OfflineSpecNoChangelog(unittest.TestCase):
+    """可下載的 PDF／Word 不收修訂紀錄（各版說明在網站〈修訂紀錄〉頁）；build.py 餵給 pandoc 的原稿要先拿掉。"""
+
+    def setUp(self):
+        self.raw = open(os.path.join(DOCS, build.NAME + ".md"), encoding="utf-8").read()
+
+    def test_real_source_has_version_notes(self):
+        # 前提：原稿確實有版本說明，否則下面的斷言恆真
+        self.assertGreater(len(re.findall(r"^> \*\*v\d", self.raw, flags=re.M)), 3)
+
+    def test_pdf_and_docx_sources_drop_version_notes(self):
+        src = build.strip_changelog(self.raw)
+        for label, text in [("pdf", src), ("docx", build.md_for_docx(src))]:
+            with self.subTest(label):
+                self.assertEqual(re.findall(r"^> \*\*v\d[^\n]{0,20}", text, flags=re.M), [])
+                self.assertNotIn("修訂對照", text)
+                self.assertNotIn("\n\n\n", text[:text.find("\n## ")])  # 前言拿掉後不留大段空行
+
+    def test_body_untouched(self):
+        # 只動前言：第一個 ## 之後（含附錄 G 的「更正」blockquote）逐字不變
+        i = self.raw.find("\n## ")
+        self.assertTrue(build.strip_changelog(self.raw).endswith(self.raw[i + 1:]))
+        self.assertIn("> **更正**", build.strip_changelog(self.raw))
+
+    def test_download_size_uses_kb_below_0_1_mb(self):
+        self.assertEqual(build_site.human_size(30440), "30 KB")
+        self.assertEqual(build_site.human_size(300), "1 KB")
+        self.assertEqual(build_site.human_size(1675435), "1.6 MB")
+        self.assertEqual(build_site.human_size(104858), "0.1 MB")
 
 
 if __name__ == "__main__":

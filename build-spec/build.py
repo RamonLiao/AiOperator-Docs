@@ -33,6 +33,15 @@ def find_chrome():
     sys.exit("找不到 Chrome：請先 `npx playwright install chromium-headless-shell`")
 
 
+def strip_changelog(s):
+    """拿掉前言（第一個 ## 之前）的 blockquote＝各版說明。修訂紀錄只放網站〈修訂紀錄〉頁，
+    不進可下載的 PDF／Word（build_site.py 同樣把前言 blockquote 當版本說明搬到修訂紀錄頁）。"""
+    i = s.find("\n## ")
+    head, body = (s, "") if i < 0 else (s[:i + 1], s[i + 1:])
+    head = "\n".join(l for l in head.split("\n") if not l.startswith(">"))
+    return re.sub(r"\n{3,}", "\n\n", head) + body
+
+
 def md_for_docx(s):
     """Word 不吃 HTML：封面轉標題，流程圖轉「負責／流程」表格。"""
     s = re.sub(r"^---\ntitle:.*?\n---\n", "", s, flags=re.S)
@@ -71,7 +80,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for i, name in enumerate(NAMES):
             srcp = os.path.join(DOCS, name + ".md")
-            src = open(srcp, encoding="utf-8").read()
+            src = strip_changelog(open(srcp, encoding="utf-8").read())
             docx = os.path.join(DOCS, name + ".docx")
             pdf = os.path.join(DOCS, name + ".pdf")
             md = os.path.join(tmp, f"docx{i}.md")
@@ -79,8 +88,11 @@ def main():
             run(["pandoc", md, "-f", "markdown", "-t", "docx",
                  "--reference-doc", os.path.join(HERE, "reference.docx"), "-o", docx])
             page = os.path.join(tmp, f"spec{i}.html")
-            run(["pandoc", srcp, "-f", "markdown", "-t", "html5", "-s", "--embed-resources",
-                 "--css", os.path.join(HERE, "spec.css"), "--metadata", "lang=zh-Hant", "-o", page])
+            html_md = os.path.join(tmp, f"html{i}.md")
+            open(html_md, "w", encoding="utf-8").write(src)
+            run(["pandoc", html_md, "-f", "markdown", "-t", "html5", "-s", "--embed-resources",
+                 "--resource-path", DOCS, "--css", os.path.join(HERE, "spec.css"),
+                 "--metadata", "lang=zh-Hant", "-o", page])
             run(find_chrome() + ["--disable-gpu", "--no-pdf-header-footer",
                                  f"--print-to-pdf={pdf}", "file://" + page])
             outs.append((docx, pdf))
