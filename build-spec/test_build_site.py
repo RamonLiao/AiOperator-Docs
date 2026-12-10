@@ -210,7 +210,7 @@ class BuildSite(unittest.TestCase):
         for need in ["manifest.yaml", "SKILL.md", "ops.yaml", "env.example", "schemas/request.json",
                      "schemas/response.json", "backend/router.py", "backend/requirements.txt",
                      "frontend/Page.tsx", "frontend/api.ts", "frontend/package.json",
-                     "frontend/package-lock.json", "docs/使用者說明.md"]:
+                     "frontend/package-lock.json", "docs/使用者說明.md", "CHANGELOG.md"]:
             self.assertIn(need, rel)
         self.assertTrue([r for r in rel if r.startswith("tests/")])
         self.assertTrue([r for r in rel if r.startswith("docs/screenshots/")])
