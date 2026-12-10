@@ -253,6 +253,19 @@ def test_summary_ambiguous_failures_do_not_promise_no_charge(client, monkeypatch
         assert "不會扣點" not in r.json()["detail"], name
 
 
+@pytest.mark.parametrize("output_text", ["", "   ", " \n\t \n"])
+def test_summary_blank_output_is_no_result(client, monkeypatch, output_text):
+    # 為什麼重要：平台回 200 但摘要是空的，這支 paid 端點照收項目費；回 200 空摘要＝畫面空白又被收費。
+    # 視同 no_result：502，並說「可能已扣少量點數」（不能承諾不扣）
+    _real_summarize(monkeypatch)
+    _save(client)
+    _patch_cap_transport(monkeypatch, _cap_handler([], 200, {"output_text": output_text, "usage": {}}))
+    r = client.post("/summary", json={"day": "2026-12-06"}, headers=H)
+    assert r.status_code == 502
+    assert "可能已扣" in r.json()["detail"]
+    assert "不會扣點" not in r.json()["detail"]
+
+
 def test_summary_connect_error_means_not_sent(client, monkeypatch):
     # 連線都沒建立＝請求沒送出，才能說不會扣點
     _real_summarize(monkeypatch)

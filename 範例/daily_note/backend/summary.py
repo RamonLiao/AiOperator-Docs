@@ -52,7 +52,11 @@ async def summarize(request: Request, text: str) -> str:
             code = "unknown"
         raise CapError(resp.status_code, code)
     try:
-        return resp.json()["output_text"].strip()
+        summary = resp.json()["output_text"].strip()
     except (ValueError, KeyError, AttributeError, TypeError):
         # 平台回 200 但讀不出摘要：能力費可能已發生
         raise CapError(502, "no_result") from None
+    if not summary:
+        # 200 但摘要是空字串或全空白：畫面會是空白，項目費照收，視同讀不出摘要
+        raise CapError(502, "no_result")
+    return summary
