@@ -18,6 +18,18 @@ it.each([
   await expect(saveNote('2026-12-06', 'x')).rejects.toThrow(TOO_LONG)
 })
 
+// 為什麼重要：平台閘道的 413 是 {"detail":{"reason","message"}}，message 是通用的「上傳的資料太大」；
+// 使用者在 daily_note 裡要看到「該刪減哪裡」，所以任何 413 都顯示同一句內容太長
+it('平台格式的 413 也顯示「內容太長」，不顯示閘道訊息', async () => {
+  reply(413, { detail: { reason: 'payload_too_large', message: '上傳的資料太大' } })
+  await expect(saveNote('2026-12-06', 'x')).rejects.toThrow(TOO_LONG)
+})
+
+it('413 且 body 不是 JSON 也顯示「內容太長」', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 413, json: async () => { throw new Error('x') } }))
+  await expect(saveNote('2026-12-06', 'x')).rejects.toThrow(TOO_LONG)
+})
+
 it('後端帶 detail 時優先用 detail', async () => {
   reply(413, { detail: TOO_LONG })
   await expect(saveNote('2026-12-06', 'x')).rejects.toThrow(TOO_LONG)

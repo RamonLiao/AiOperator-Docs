@@ -26,6 +26,8 @@ async function call<T>(path: string, init?: RequestInit, statusText: Record<numb
   const res = await fetch('/v1/vendor/daily_note' + path, init)
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
+    // 請求上限（閘道）與單筆上限（後端 KV）同一句文案：任何 413 都顯示「內容太長」，不看 body 格式
+    if (res.status === 413 && path === '/note') throw new Error(TOO_LONG)
     if (typeof data.detail === 'string') throw new Error(data.detail)
     const gate = gateMessage(data.detail)
     // 503 的閘道訊息（例如「暫時無法完成扣點」）比通用說明準確，優先用；其餘狀態碼用我們的說明
