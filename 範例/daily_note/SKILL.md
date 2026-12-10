@@ -35,4 +35,4 @@ description: 記下每天的工作重點，並一鍵整理成條列摘要
 
 ## 對外連線
 
-不自己連外網，也不自帶金鑰：後端只呼叫平台回呼 `${AIP_CALLBACK_URL}/cap/llm`（KV 也走同一個回呼），帶這次請求的 `X-Aip-Callback-Token`。`manifest.yaml` 不需要 `network.allow`，`env.example` 沒有任何變數。平台能力在平台上準備中、隨下次上線開放；上線前在平台上按「整理摘要」會顯示暫時無法使用，本機預覽可用。
+不自己連外網，也不自帶金鑰：後端只呼叫平台回呼 `${AIP_CALLBACK_URL}/cap/llm`（KV 也走同一個回呼），帶這次請求的 `X-Aip-Callback-Token`。`manifest.yaml` 不需要 `network.allow`，`env.example` 沒有任何變數。平台能力在平台上已開放，本機預覽與平台上都可按「整理摘要」。
