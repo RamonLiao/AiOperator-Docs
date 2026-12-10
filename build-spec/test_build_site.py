@@ -330,7 +330,8 @@ class BuildSite(unittest.TestCase):
             self.assertIn(w, t, w)
         # 只允許 spec §5 的標頭與變數
         self.assertEqual(set(re.findall(r"X-Aip-[A-Za-z-]+", t)) - {"X-Aip-Mid", "X-Aip-Staffid", "X-Aip-Request-Id",
-                         "X-Aip-Callback-Token", "X-Aip-Conn-google", "X-Aip-Conn-line"}, set())
+                         "X-Aip-Callback-Token", "X-Aip-Conn-google", "X-Aip-Conn-line",
+                         "X-Aip-Company-Admin"}, set())   # v3.3.0 KV 公司共用範圍新增
         self.assertEqual(set(re.findall(r"\bAIP_[A-Z_]+", t)) - {"AIP_CALLBACK_URL", "AIP_ITEM"}, set())
         # Review Focus 2、3、5 的三句話（用關鍵片語斷言）
         for w in ["須宣告為 paid", "只在處理該次請求時", "不會送到你的後端"]:
