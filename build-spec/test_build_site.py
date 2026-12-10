@@ -534,7 +534,7 @@ class DeployScript(unittest.TestCase):
         return self.SCRIPT if self.SCRIPT is not None else rd(DEPLOY_SH)
 
     def run_deploy(self, prefix="documents", conf_prefix=True, env=None, n_html=18, entry=True,
-                   online=None, drop_one=False, origin_broken=False, old_python=False):
+                   online=None, drop_one=False, origin_broken=False, old_python=False, stale_spec=False):
         """回傳 (CompletedProcess, aws 呼叫清單, build_site 有沒有被呼叫, repo 的 tag, scp 目的檔名, 遠端家目錄剩下的檔)。"""
         with tempfile.TemporaryDirectory() as root:
             j = lambda *p: os.path.join(root, *p)  # noqa: E731
@@ -560,6 +560,9 @@ class DeployScript(unittest.TestCase):
             git("-C", repo, "commit", "-q", "-m", "t")
             git("-C", repo, "remote", "add", "origin", j("origin.git"))
             git("-C", repo, "push", "-q", "-u", "origin", "main")
+            if stale_spec:   # 上次建好、留在 repo 根的 PDF／Word（gitignore，工作區仍算乾淨）
+                for ext in ("pdf", "docx"):
+                    wr(j("repo", "項目開發規格-承包商版." + ext), "old")
             if origin_broken:
                 git("-C", repo, "remote", "set-url", "origin", j("no-such-origin.git"))
             for name, body in (("scp", FAKE_SCP), ("aws", FAKE_AWS)):
@@ -622,10 +625,11 @@ class DeployScript(unittest.TestCase):
     def test_deploy_stops_when_pdf_build_fails(self):
         """build.py 失敗或沒產出檔案：不建站、不碰 S3、不打 tag。"""
         for env in ({"FAKE_SPEC_FAIL": "1"}, {"FAKE_SPEC_EMPTY": "1"}):
-            r, calls, built, tags, scp, _ = self.run_deploy(env=env)
-            self.assertNotEqual(r.returncode, 0, env)
-            self.assertFalse(built, env)
-            self.assertEqual((calls, tags, scp), ([], [], []), env)
+            for stale in (False, True):   # 留有上次的舊檔也不能過
+                r, calls, built, tags, scp, _ = self.run_deploy(env=env, stale_spec=stale)
+                self.assertNotEqual(r.returncode, 0, (env, stale))
+                self.assertFalse(built, (env, stale))
+                self.assertEqual((calls, tags, scp), ([], [], []), (env, stale))
 
     def test_deploy_requires_python_312(self):
         r, calls, built, tags, _, _ = self.run_deploy(old_python=True)
