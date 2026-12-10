@@ -172,3 +172,23 @@ it('locked 切換 false→true→false，未儲存的輸入保留', () => {
   rerender(<Page locked={false} />)
   expect((screen.getByRole('textbox') as HTMLTextAreaElement).value).toBe('還沒存的內容')
 })
+
+it('整理摘要遇到 402：顯示不扣點說明，按鈕仍可再按（頁面自己處理 402，不鎖定）', async () => {
+  // 為什麼重要：平台目前一律傳 locked=false，點數不足只會回 402；頁面不處理就變成一個沒說明的失敗
+  vi.mocked(api.summarize).mockRejectedValue(new Error('點數不足，這次不會扣點。請先儲值後再試。'))
+  render(<Page locked={false} />)
+  fireEvent.click(screen.getByRole('button', { name: '整理摘要（會扣點）' }))
+  fireEvent.click(screen.getByRole('button', { name: '確認送出' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('點數不足')
+  expect((screen.getByRole('button', { name: '整理摘要（會扣點）' }) as HTMLButtonElement).disabled).toBe(false)
+})
+
+it('整理摘要逾時（504）：畫面顯示「可能已扣」', async () => {
+  vi.mocked(api.summarize).mockRejectedValue(new Error('整理摘要逾時，這次可能已扣少量點數。請稍後再試。'))
+  render(<Page locked={false} />)
+  fireEvent.click(screen.getByRole('button', { name: '整理摘要（會扣點）' }))
+  fireEvent.click(screen.getByRole('button', { name: '確認送出' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert.textContent).toContain('可能已扣')
+})

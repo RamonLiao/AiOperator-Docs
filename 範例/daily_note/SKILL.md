@@ -23,9 +23,11 @@ description: 記下每天的工作重點，並一鍵整理成條列摘要
 | `GET /notes` | `read` | 向平台儲存空間列出 `note:` 開頭的 key，回傳有記事的日期清單 |
 | `GET /note?day=<日期>` | `read` | 讀出 `note:<日期>`，回傳 `{"text": "..."}`，沒有記事時 `text` 為空字串；開頁時用來把今天已存的內容讀回文字框 |
 | `PUT /note` | `write` | 把 `text` 存成 `note:<日期>`，回傳 `{"ok": true}` |
-| `POST /summary` | `paid` | 讀出 `note:<日期>`，送給 OpenAI 整理，回傳 `{"summary": "..."}` |
+| `POST /summary` | `paid` | 讀出 `note:<日期>`，經平台的 LLM 能力（`/cap/llm`）整理，回傳 `{"summary": "..."}` |
 
-`POST /summary` 會呼叫 LLM、產生費用，所以宣告成 `paid` 並填 `est_usd`。容器回 2xx 才扣點；記事不存在或 LLM 失敗時回 4xx／5xx，不扣點。
+`POST /summary` 會呼叫平台 LLM 能力、產生費用，所以宣告成 `paid`，填 `est_usd`，並填 `cap_est_usd`（預估平台能力費用，最大輸入 60000 字加固定輸出上限 1000 tokens 的單次上限估價）。容器回 2xx 才收 `est_usd`；記事不存在或 LLM 失敗時回 4xx／5xx，`est_usd` 不收。
+
+平台能力的錯誤碼 402（點數不足、單次或每日上限）、429、503 都在呼叫上游之前擋下，畫面說「不會扣點」；504 逾時可能已呼叫上游、平台照單次上限估價，畫面只說「可能已扣少量點數」。
 
 ## 資料存在哪
 
@@ -33,4 +35,4 @@ description: 記下每天的工作重點，並一鍵整理成條列摘要
 
 ## 對外連線
 
-只連 `api.openai.com`（宣告在 `manifest.yaml` 的 `network.allow`）。金鑰 `OPENAI_API_KEY` 列在 `env.example`，由平台部署時注入，封包不含金鑰值。
+不自己連外網，也不自帶金鑰：後端只呼叫平台回呼 `${AIP_CALLBACK_URL}/cap/llm`（KV 也走同一個回呼），帶這次請求的 `X-Aip-Callback-Token`。`manifest.yaml` 不需要 `network.allow`，`env.example` 沒有任何變數。

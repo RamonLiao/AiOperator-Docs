@@ -414,7 +414,7 @@ class BuildSite(unittest.TestCase):
         grp = re.search(r'<div class="nav-grp">部署在平台</div>(.*?)<div class="nav-grp">', s, flags=re.S).group(1)
         self.assertEqual(re.findall(r'href="([^"]+)"', grp),
                          ["platform-flow.html", "first-item.html", "platform-interface.html", "page-ui.html",
-                          "package-and-scan.html", "package-fields.html"])
+                          "package-and-scan.html", "package-fields.html", "local-dev.html"])
 
     def test_phase2_stale_terms_gone(self):
         banned = ["底線換連字號", "/v1/hsr-trip-prep", "專屬的分支", "合併到主線", "不用宣告"]

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { getNote, saveNote } from './api'
+import { getNote, saveNote, summarize } from './api'
 
 const TOO_LONG = '這天的內容太長，無法儲存。請刪減內容後再儲存。'
 
@@ -32,4 +32,31 @@ it('getNote 帶 day 參數並回傳 text', async () => {
   reply(200, { text: '內容' })
   expect(await getNote('2026-12-06')).toBe('內容')
   expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/v1/vendor/daily_note/note?day=2026-12-06')
+})
+
+// 為什麼重要：整理摘要會扣點，使用者要從畫面知道「有沒有被扣」。402／429／503 在上游之前擋下＝沒扣；
+// 504 可能已呼叫上游而被估價＝只能說「可能已扣」，說成「不會扣點」就是錯誤承諾
+it.each([
+  ['402 點數不足', 402, { detail: { reason: 'insufficient_points', message: '點數不足，請先儲值' } }, '點數不足，這次不會扣點'],
+  ['429 計費工作進行中', 429, { detail: { reason: 'paid_in_flight', message: '同一帳號已有計費工作進行中，請稍候' } }, '這次不會扣點'],
+  ['504 閘道逾時', 504, { error: 'backend_timeout' }, '可能已扣少量點數'],
+  ['503 沒帶 detail', 503, { error: 'backend_unavailable' }, '這次不會扣點'],
+])('summarize：%s 顯示中文說明', async (_name, status, body, text) => {
+  reply(status, body)
+  await expect(summarize('2026-12-06')).rejects.toThrow(text)
+})
+
+it('summarize：後端帶 detail 時優先用 detail（後端對 cap 錯誤已分好 402／429／504）', async () => {
+  reply(504, { detail: '整理摘要逾時，這次可能已扣少量點數。請稍後再試。' })
+  await expect(summarize('2026-12-06')).rejects.toThrow('整理摘要逾時，這次可能已扣少量點數。請稍後再試。')
+})
+
+it('summarize：503 帶閘道訊息時用閘道的說法，不亂承諾沒扣', async () => {
+  reply(503, { detail: { reason: 'charge_unavailable', message: '暫時無法完成扣點，這次的結果未提供' } })
+  await expect(summarize('2026-12-06')).rejects.toThrow('暫時無法完成扣點，這次的結果未提供')
+})
+
+it('其他端點（儲存）的 504 不套用扣點說法', async () => {
+  reply(504, { error: 'backend_timeout' })
+  await expect(saveNote('2026-12-06', 'x')).rejects.toThrow('操作失敗，請稍後再試。')
 })

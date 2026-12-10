@@ -8,5 +8,3 @@ pain: 工作紀錄散在各處，週報要回頭翻一整週的訊息
 vendor: example-studio
 contact: dev@example.com
 shell: "1"
-network:
-  allow: [api.openai.com]
