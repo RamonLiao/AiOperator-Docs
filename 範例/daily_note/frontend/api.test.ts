@@ -51,7 +51,8 @@ it('getNote 帶 day 參數並回傳 text', async () => {
 it.each([
   ['402 點數不足', 402, { detail: { reason: 'insufficient_points', message: '點數不足，請先儲值' } }, '點數不足，這次不會扣點'],
   ['429 計費工作進行中', 429, { detail: { reason: 'paid_in_flight', message: '同一帳號已有計費工作進行中，請稍候' } }, '這次不會扣點'],
-  ['504 閘道逾時', 504, { error: 'backend_timeout' }, '可能已扣少量點數'],
+  ['504 代理逾時（平台實際格式）', 504, { detail: '服務回應逾時' }, '可能已扣少量點數'],
+  ['504 沒帶 detail', 504, { error: 'backend_timeout' }, '可能已扣少量點數'],
   ['503 沒帶 detail', 503, { error: 'backend_unavailable' }, '這次不會扣點'],
 ])('summarize：%s 顯示中文說明', async (_name, status, body, text) => {
   reply(status, body)
@@ -63,9 +64,21 @@ it('summarize：後端帶 detail 時優先用 detail（後端對 cap 錯誤已�
   await expect(summarize('2026-12-06')).rejects.toThrow('整理摘要逾時，這次可能已扣少量點數。請稍後再試。')
 })
 
-it('summarize：503 帶閘道訊息時用閘道的說法，不亂承諾沒扣', async () => {
-  reply(503, { detail: { reason: 'charge_unavailable', message: '暫時無法完成扣點，這次的結果未提供' } })
-  await expect(summarize('2026-12-06')).rejects.toThrow('暫時無法完成扣點，這次的結果未提供')
+// 為什麼重要：閘道層 503（{"detail":{"reason",...}}）的文案之後會改，而且「未扣點」不一定屬實（能力費可能已發生）；
+// 畫面不顯示閘道原文、不承諾扣或不扣。後端自己的 503（{"detail":"文字"}）語意正確，照後端的文案
+it.each([
+  ['pricing_missing', '暫時無法計算這次的用量，這次的結果未提供、未扣點'],
+  ['charge_unavailable', '暫時無法完成扣點，這次的結果未提供'],
+])('summarize：閘道層 503 %s 用中性文案，不顯示閘道原文', async (reason, message) => {
+  reply(503, { detail: { reason, message } })
+  const err = await summarize('2026-12-06').then(() => null, (e: Error) => e)
+  expect(err?.message).toBe('平台暫時無法完成，請稍後再試。')
+  expect(err?.message).not.toContain('扣')
+})
+
+it('summarize：後端自己的 503（detail 是字串）維持後端文案', async () => {
+  reply(503, { detail: '摘要服務暫時無法使用，這次不會扣點。請稍後再試。' })
+  await expect(summarize('2026-12-06')).rejects.toThrow('摘要服務暫時無法使用，這次不會扣點。請稍後再試。')
 })
 
 it('其他端點（儲存）的 504 不套用扣點說法', async () => {

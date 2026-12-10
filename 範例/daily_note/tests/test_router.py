@@ -231,6 +231,24 @@ def test_summary_client_timeout_does_not_promise_no_charge(client, monkeypatch):
     assert "可能已扣" in r.json()["detail"]
 
 
+def test_summary_client_timeout_is_shorter_than_platform_proxy(client, monkeypatch):
+    # 為什麼重要：平台代理對 cap_est_usd 端點最多等 150 秒；自己的逾時要更短，後端才能先回
+    # 帶「可能已扣少量點數」的 504，不會被代理的字串型 504 搶先而丟掉這句話
+    _real_summarize(monkeypatch)
+    seen = {}
+    real = httpx.AsyncClient
+
+    def make(**kw):
+        seen.update(kw)
+        return real(transport=httpx.MockTransport(_cap_handler([])), **kw)
+
+    monkeypatch.setattr(summary_mod.httpx, "AsyncClient", make)
+    _save(client)
+    r = client.post("/summary", json={"day": "2026-12-06"}, headers=H)
+    assert r.status_code == 200
+    assert seen["timeout"] <= 140
+
+
 def test_summary_ambiguous_failures_do_not_promise_no_charge(client, monkeypatch):
     # 為什麼重要：請求可能已送出（讀取中斷、通訊協定錯誤）、或平台回 200 但內容讀不出摘要時，
     # 平台能力費可能已發生；畫面說「不會扣點」就是錯誤承諾。只有確定沒送出的連線失敗才可說不扣

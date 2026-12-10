@@ -16,6 +16,8 @@ const SUMMARY_STATUS_TEXT: Record<number, string> = {
   504: '整理摘要逾時，這次可能已扣少量點數。請稍後再試。',
 }
 
+const GATE_UNAVAILABLE = '平台暫時無法完成，請稍後再試。'
+
 // 平台閘道自己擋下計費請求時的格式：{"detail":{"reason","message"}}（message 已是中文）
 function gateMessage(detail: unknown): string | undefined {
   const m = detail && typeof detail === 'object' ? (detail as { message?: unknown }).message : undefined
@@ -28,10 +30,14 @@ async function call<T>(path: string, init?: RequestInit, statusText: Record<numb
   if (!res.ok) {
     // 請求上限（閘道）與單筆上限（後端 KV）同一句文案：任何 413 都顯示「內容太長」，不看 body 格式
     if (res.status === 413 && path === '/note') throw new Error(TOO_LONG)
+    // 逾時（504）：後端自己的 504 與平台代理的 504（{"detail":"服務回應逾時"}）都可能發生在上游已被呼叫之後，
+    // 一律用我們帶「可能已扣」的說明，不看 body 格式
+    if (res.status === 504 && statusText[504]) throw new Error(statusText[504])
     if (typeof data.detail === 'string') throw new Error(data.detail)
     const gate = gateMessage(data.detail)
-    // 503 的閘道訊息（例如「暫時無法完成扣點」）比通用說明準確，優先用；其餘狀態碼用我們的說明
-    if (res.status === 503 && gate) throw new Error(gate)
+    // 閘道層的 503（detail 是物件，例如 pricing_missing、charge_unavailable）：原文之後會改，
+    // 而且「未扣點」不一定屬實；不顯示原文，也不承諾扣或不扣。後端自己的 503 是字串 detail，上一行已處理
+    if (res.status === 503 && gate) throw new Error(GATE_UNAVAILABLE)
     const known = typeof data.error === 'string' ? ERROR_TEXT[data.error] : undefined
     throw new Error(statusText[res.status] ?? gate ?? known ?? '操作失敗，請稍後再試。')
   }

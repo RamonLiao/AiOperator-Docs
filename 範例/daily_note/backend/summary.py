@@ -29,8 +29,9 @@ async def summarize(request: Request, text: str) -> str:
         log.error("缺少 AIP_CALLBACK_URL 或這次請求的 X-Aip-Callback-Token，無法呼叫平台 LLM 能力")
         raise CapError(503, "unavailable")
     try:
-        # 填了 cap_est_usd 的端點整個請求最多 150 秒，呼叫端逾時設同值
-        async with httpx.AsyncClient(timeout=150) as client:
+        # 填了 cap_est_usd 的端點，平台代理最多等 150 秒；呼叫端逾時設得比它短，
+        # 後端才能先回帶「可能已扣少量點數」說明的 504，不會被代理的 504 搶先
+        async with httpx.AsyncClient(timeout=140) as client:
             resp = await client.post(
                 base + "/cap/llm",
                 headers={"X-Aip-Callback-Token": token},
