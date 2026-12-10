@@ -40,11 +40,19 @@ CAP_ERRORS = {
 }
 
 
+# 確定在呼叫上游之前就被平台擋下的錯誤碼（驗證、請求狀態、請求內容）：沒有能力費用，可以說不會扣點
+CAP_PRE_UPSTREAM = {
+    "invalid_token", "forbidden_source", "body_too_large", "invalid_body", "request_closed", "model_not_allowed",
+}
+
+
 def _cap_http_error(exc: CapError) -> HTTPException:
-    status, detail = CAP_ERRORS.get(
-        exc.code, (502, "摘要服務暫時無法使用，這次不會扣點。請稍後再試。")
-    )
-    return HTTPException(status, detail)
+    if exc.code in CAP_ERRORS:
+        return HTTPException(*CAP_ERRORS[exc.code])
+    if exc.code in CAP_PRE_UPSTREAM:
+        return HTTPException(502, "摘要服務暫時無法使用，這次不會扣點。請稍後再試。")
+    # 其餘（平台 500、上游失敗、沒見過的錯誤碼）無法確定有沒有發生費用，不承諾不扣
+    return HTTPException(502, "摘要服務暫時無法使用，這次可能已扣少量點數。請稍後再試。")
 
 
 def _kv_http_error(exc: KVError) -> HTTPException:
@@ -134,5 +142,5 @@ async def make_summary(request: Request):
         raise _cap_http_error(exc) from None
     except Exception as exc:  # 例外文字只進 log，不回給使用者
         log.error("summarize failed: %s", type(exc).__name__)
-        raise HTTPException(502, "摘要服務暫時無法使用，這次不會扣點。請稍後再試。") from None
+        raise HTTPException(502, "摘要服務暫時無法使用，這次可能已扣少量點數。請稍後再試。") from None
     return {"summary": summary}

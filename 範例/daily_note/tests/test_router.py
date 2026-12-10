@@ -184,8 +184,9 @@ def test_summary_calls_platform_llm_cap(client, monkeypatch):
         (504, "timeout", 504, "可能已扣"),
         (503, "unavailable", 503, "不會扣點"),
         (400, "input_too_long", 400, "不會扣點"),
-        (502, "upstream", 502, "不會扣點"),
         (401, "invalid_token", 502, "不會扣點"),
+        (410, "request_closed", 502, "不會扣點"),
+        (422, "invalid_body", 502, "不會扣點"),
     ],
 )
 def test_summary_cap_errors_map_to_chinese(client, monkeypatch, cap_status, code, expect_status, expect_text):
@@ -199,6 +200,20 @@ def test_summary_cap_errors_map_to_chinese(client, monkeypatch, cap_status, code
     detail = r.json()["detail"]
     assert expect_text in detail
     assert any("一" <= ch <= "鿿" for ch in detail)
+    assert code not in r.text
+
+
+@pytest.mark.parametrize("cap_status,code", [(500, "boom"), (502, "upstream"), (418, "never_heard_of_it")])
+def test_summary_unknown_cap_errors_do_not_promise_no_charge(client, monkeypatch, cap_status, code):
+    # 為什麼重要：只有確定在上游之前就被擋下的錯誤碼才能說「不會扣點」；
+    # 平台回 500、上游失敗或沒見過的錯誤碼，平台能力費可能已發生，預設分支不能承諾不扣
+    _real_summarize(monkeypatch)
+    _patch_cap_transport(monkeypatch, _cap_handler([], cap_status, {"error": code}))
+    _save(client)
+    r = client.post("/summary", json={"day": "2026-12-06"}, headers=H)
+    assert r.status_code == 502
+    assert "可能已扣" in r.json()["detail"]
+    assert "不會扣點" not in r.json()["detail"]
     assert code not in r.text
 
 
