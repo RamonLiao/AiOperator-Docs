@@ -5,7 +5,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import build_site  # noqa: E402
-import build  # noqa: E402
 
 REF_HASH = os.path.join(HERE, "testdata", "ref-hash.json")
 ANCHORS = os.path.join(HERE, "testdata", "stable-anchors.json")
@@ -732,10 +731,22 @@ class DeployScript(unittest.TestCase):
         self.assertEqual(bad, [])
 
 
+class DownloadSize(unittest.TestCase):
+    def test_download_size_uses_kb_below_0_1_mb(self):
+        self.assertEqual(build_site.human_size(30440), "30 KB")
+        self.assertEqual(build_site.human_size(300), "1 KB")
+        self.assertEqual(build_site.human_size(1675435), "1.6 MB")
+        self.assertEqual(build_site.human_size(104858), "0.1 MB")
+
+
+@unittest.skipIf(sys.version_info < (3, 12), "build.py 需要 Python 3.12+（README：測試用 python3.13）")
 class OfflineSpecNoChangelog(unittest.TestCase):
     """可下載的 PDF／Word 不收修訂紀錄（各版說明在網站〈修訂紀錄〉頁）；build.py 餵給 pandoc 的原稿要先拿掉。"""
 
     def setUp(self):
+        # build.py 用了 3.12+ 的 f-string 語法：在這裡才 import，舊版 python3 不會讓整個測試檔載入失敗
+        global build
+        import build
         self.raw = open(os.path.join(DOCS, build.NAME + ".md"), encoding="utf-8").read()
 
     def test_real_source_has_version_notes(self):
@@ -755,12 +766,6 @@ class OfflineSpecNoChangelog(unittest.TestCase):
         i = self.raw.find("\n## ")
         self.assertTrue(build.strip_changelog(self.raw).endswith(self.raw[i + 1:]))
         self.assertIn("> **更正**", build.strip_changelog(self.raw))
-
-    def test_download_size_uses_kb_below_0_1_mb(self):
-        self.assertEqual(build_site.human_size(30440), "30 KB")
-        self.assertEqual(build_site.human_size(300), "1 KB")
-        self.assertEqual(build_site.human_size(1675435), "1.6 MB")
-        self.assertEqual(build_site.human_size(104858), "0.1 MB")
 
 
 if __name__ == "__main__":
