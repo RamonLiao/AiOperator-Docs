@@ -447,6 +447,25 @@ class BuildSite(unittest.TestCase):
         self.assertNotIn("drive_folders", strip(self.read("downloads.html")))
         self.assertFalse(os.path.exists(os.path.join(DOCS, "範例", "drive_folders")))
 
+    def test_google_conn_header_open(self):
+        """v3.6.0：Google 連線標頭已開放、LINE 維持準備中。提到「連線標頭」又標「準備中」的句子只能是講 LINE。"""
+        pi = strip(self.read("platform-interface.html"))
+        for w in ["請先連結 Google", "Google 帳號連線有多個，請先在設定選擇要使用的帳號", "此項目未宣告 Google 權限",
+                  "此項目要求的 Google 權限不開放", "google_scopes 整包", "不會送到你的後端", "不用列在 network.allow"]:
+            self.assertIn(w, pi, w)
+        st = strip(self.read("status.html"))
+        self.assertIn("Google 連線標頭已開放", st)
+        self.assertIn("驗證過的是 gdrive", st)
+        self.assertNotIn("連線標頭屬準備中", st)
+        for p in sorted(glob.glob(os.path.join(DOCS, "入門", "*.md"))):   # 入門各頁；歷次版本說明與修訂對照是歷史紀錄，不查
+            slug = re.search(r"^slug:\s*(\S+)", open(p, encoding="utf-8").read(), flags=re.M).group(1)
+            name = slug + ".html"
+            t = strip(self.read(name))
+            for sent in re.split(r"[。\n]", t):
+                if "準備中" in sent and re.search(r"連線標頭|連線宣告|X-Aip-Conn", sent):
+                    self.assertIn("line", sent.lower(), f"{name}：{sent[:60]}")
+                    self.assertNotIn("Google 連線標頭準備中", sent, name)
+
     def test_status_has_line_conn(self):
         t = strip(self.read("status.html"))
         self.assertIn("conn: line", t)
