@@ -466,6 +466,29 @@ class BuildSite(unittest.TestCase):
                     self.assertIn("line", sent.lower(), f"{name}：{sent[:60]}")
                     self.assertNotIn("Google 連線標頭準備中", sent, name)
 
+    def test_scan_report_presentation(self):
+        """v3.6.2：開發商照掃描報告修封包；報告多出的一列、訊息原文、測試未通過的格式要與平台畫面一致，否則會以為平台能力建議是退件原因。"""
+        s = article(self.read("package-and-scan.html"))
+        sec = re.search(r'<h2 id="平台掃描的項目">.*?(?=<h2\b)', s, flags=re.S).group(0)
+        tbl = re.search(r"<table>.*?</table>", sec, flags=re.S).group(0)
+        rows = [(strip(a), strip(b)) for a, b in re.findall(r"<tr[^>]*>\s*<td>(.*?)</td>\s*<td>(.*?)</td>\s*</tr>", tbl, flags=re.S)]
+        self.assertEqual([a for a, _ in rows], ["封包結構", "禁放檔案", "寫死金鑰", "危險呼叫", "相依套件", "API 門禁", "測試", "畫面規則", "平台能力建議"])
+        for w in ["不是檢查項目", "只有警告", "不影響掃描結果"]:
+            self.assertIn(w, rows[-1][1], w)
+        for hid in ["程式中的外部網域", "測試未通過時的報告", "平台能力建議"]:
+            self.assertIn(f'<h3 id="{hid}">', sec, hid)
+        t = strip(sec)
+        for w in ["程式中出現外部網域 <網域>，請確認已列在 manifest.yaml 的 network.allow",
+                  "不再出這一句",
+                  "測試未通過：<測試名>", "期望：", "實得：", "錯誤訊息：<斷言原文>", "另有 N 個測試未通過（只列前 10 個）", "（前段已截斷）", "最長 2KB",
+                  "沒有建議時不出現這一列", "api.openai.com", "api.search.brave.com", "places.googleapis.com", "OPENAI", "BRAVE", "PLACES", "AZURE",
+                  "network.allow 的 <網域> 平台能力已涵蓋。建議改用平台能力 ${AIP_CALLBACK_URL}/cap/<能力>（帶 X-Aip-Callback-Token，不用自備金鑰）。只是提醒，不影響上架。",
+                  "<變數名> 看起來是自備 <服務名> 的設定，平台能力已涵蓋。"]:
+            self.assertIn(w, t, w)
+        pf = strip(article(self.read("platform-flow.html")))
+        for w in ["看起來是自備 <服務名> 的設定：平台不提供，要自己填；建議改用平台能力 /cap/<能力>（不用自備金鑰）。", "照常可以送出"]:
+            self.assertIn(w, pf, w)
+
     def test_google_409_details_verbatim(self):
         """v3.6.1：〈Google 連線的 409〉表列的 detail 是使用者實際看到的字，工具頁會拿來比對或顯示；須與平台回的四句逐字相同、不多不少。"""
         s = article(self.read("platform-interface.html"))
