@@ -480,6 +480,31 @@ class BuildSite(unittest.TestCase):
         self.assertIn("google_scopes", why["此項目未宣告 Google 權限"])
         self.assertIn("未開放的範圍", why["此項目要求的 Google 權限不開放"])
 
+    def test_local_preview_google_scope_not_allowed(self):
+        """v3.6.1：本機預覽對 google_scopes 的三關與平台同序（沒宣告 → 未開放 → 沒填 token）；少寫「未開放」這關，開發商會以為本機綠＝上平台也綠。"""
+        s = article(self.read("local-dev.html"))
+        sec = re.search(r'<h2 id="google-連線標頭在本機">.*?(?=<h2\b)', s, flags=re.S).group(0)
+        rows = [(strip(a), strip(b)) for a, b in re.findall(r"<tr[^>]*>\s*<td>(.*?)</td>\s*<td>(.*?)</td>\s*</tr>", sec, flags=re.S)]
+        idx = lambda w: [i for i, (_, b) in enumerate(rows) if w in b]
+        no_scope, not_allowed, not_linked = idx("此項目未宣告 Google 權限"), idx("此項目要求的 Google 權限不開放"), idx("請先連結 Google")
+        self.assertEqual([len(no_scope), len(not_allowed), len(not_linked)], [1, 1, 1], rows)
+        self.assertLess(no_scope[0], not_allowed[0])
+        self.assertLess(not_allowed[0], not_linked[0])
+        cond, what = rows[not_allowed[0]]
+        self.assertIn("平台未開放的範圍", cond)
+        for w in ['{"detail":"此項目要求的 Google 權限不開放"}', "請求不送到後端", "conn.google 有沒有填都一樣"]:
+            self.assertIn(w, what, w)
+        self.assertIn("先於下面三列", rows[no_scope[0]][1])
+        for i in (not_linked[0], [i for i, (_, b) in enumerate(rows) if "轉給後端時帶" in b][0]):
+            self.assertIn("都在開放範圍內", rows[i][0])
+        self.assertIn("寫了平台未開放的範圍回 409「此項目要求的 Google 權限不開放」", strip(s))   # 差異表
+        self.assertIn("本機預覽同樣回 409", strip(self.read("package-fields.html")))
+        pi = article(self.read("platform-interface.html"))
+        t409 = re.search(r'<h3 id="google-連線的-409">.*?(?=<h[23]\b)', pi, flags=re.S).group(0)
+        why = {html.unescape(d): strip(w) for d, w in re.findall(r"<tr[^>]*>\s*<td><code>(.*?)</code></td>\s*<td>(.*?)</td>", t409, flags=re.S)}
+        self.assertIn("本機預覽也會回同一句", why["此項目要求的 Google 權限不開放"])
+        self.assertIn("本機預覽不會遇到", why["Google 帳號連線有多個，請先在設定選擇要使用的帳號"])
+
     def test_llm_model_default_and_allowed(self):
         """v3.6.1：開發商要從〈平台介面〉看得到 llm 的預設模型、可指定的模型、清單外怎麼回；與本機開發頁列的模型一致。"""
         s = self.read("platform-interface.html")
