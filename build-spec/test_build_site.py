@@ -466,6 +466,20 @@ class BuildSite(unittest.TestCase):
                     self.assertIn("line", sent.lower(), f"{name}：{sent[:60]}")
                     self.assertNotIn("Google 連線標頭準備中", sent, name)
 
+    def test_google_409_details_verbatim(self):
+        """v3.6.1：〈Google 連線的 409〉表列的 detail 是使用者實際看到的字，工具頁會拿來比對或顯示；須與平台回的四句逐字相同、不多不少。"""
+        s = article(self.read("platform-interface.html"))
+        sec = re.search(r'<h3 id="google-連線的-409">.*?(?=<h[23]\b)', s, flags=re.S).group(0)
+        rows = re.findall(r"<tr[^>]*>\s*<td><code>(.*?)</code></td>\s*<td>(.*?)</td>", sec, flags=re.S)
+        self.assertEqual(sorted(html.unescape(d) for d, _ in rows), sorted([
+            "請先連結 Google", "Google 帳號連線有多個，請先在設定選擇要使用的帳號",
+            "此項目未宣告 Google 權限", "此項目要求的 Google 權限不開放"]))
+        why = {html.unescape(d): strip(w) for d, w in rows}
+        self.assertIn("測試員工", why["請先連結 Google"])
+        self.assertIn("公司層級的 Google 連線", why["Google 帳號連線有多個，請先在設定選擇要使用的帳號"])
+        self.assertIn("google_scopes", why["此項目未宣告 Google 權限"])
+        self.assertIn("未開放的範圍", why["此項目要求的 Google 權限不開放"])
+
     def test_llm_model_default_and_allowed(self):
         """v3.6.1：開發商要從〈平台介面〉看得到 llm 的預設模型、可指定的模型、清單外怎麼回；與本機開發頁列的模型一致。"""
         s = self.read("platform-interface.html")
