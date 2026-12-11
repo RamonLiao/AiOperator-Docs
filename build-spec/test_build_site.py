@@ -466,6 +466,22 @@ class BuildSite(unittest.TestCase):
                     self.assertIn("line", sent.lower(), f"{name}：{sent[:60]}")
                     self.assertNotIn("Google 連線標頭準備中", sent, name)
 
+    def test_llm_model_default_and_allowed(self):
+        """v3.6.1：開發商要從〈平台介面〉看得到 llm 的預設模型、可指定的模型、清單外怎麼回；與本機開發頁列的模型一致。"""
+        s = self.read("platform-interface.html")
+        row = strip(re.search(r"<tr[^>]*>\s*<td><code>llm</code></td>.*?</tr>", s, flags=re.S).group(0))
+        self.assertNotIn("可省略（使用平台預設）", row)
+        self.assertEqual(row.count("gpt-5.6-luna"), 2, row)      # 可指定清單與預設各寫一次
+        for w in ["可指定的模型目前只有 gpt-5.6-luna", "平台預設模型（目前是 gpt-5.6-luna）", "400 model_not_allowed"]:
+            self.assertIn(w, row, w)
+        t = strip(s)
+        for w in ["平台不會改用預設模型", "可指定的模型與預設模型可能調整", "以回應的 model 欄為準"]:
+            self.assertIn(w, t, w)
+        # 兩頁寫的模型要一致（本機開發頁的清單由開發新手包能力表產生）
+        local = strip(self.read("local-dev.html"))
+        self.assertIn("llm 可用模型：gpt-5.6-luna（省略 model → gpt-5.6-luna）", local)
+        self.assertEqual(set(re.findall(r"gpt-[0-9][\w.-]*", t)), {"gpt-5.6-luna"})
+
     def test_status_has_line_conn(self):
         t = strip(self.read("status.html"))
         self.assertIn("conn: line", t)
