@@ -479,7 +479,8 @@ class BuildSite(unittest.TestCase):
             self.assertIn(f'<h3 id="{hid}">', sec, hid)
         t = strip(sec)
         for w in ["程式中出現外部網域 <網域>，請確認已列在 manifest.yaml 的 network.allow",
-                  "不再出這一句",
+                  "其中之一，而且已列在 network.allow 時，不再出這一句", "其他網域即使已列在 network.allow，仍會出這一句",
+                  "N 是這個服務的變數總數",
                   "測試未通過：<測試名>", "期望：", "實得：", "錯誤訊息：<斷言原文>", "另有 N 個測試未通過（只列前 10 個）", "（前段已截斷）", "最長 2KB",
                   "沒有建議時不出現這一列", "api.openai.com", "api.search.brave.com", "places.googleapis.com", "OPENAI", "BRAVE", "PLACES", "AZURE",
                   "network.allow 的 <網域> 平台能力已涵蓋。建議改用平台能力 ${AIP_CALLBACK_URL}/cap/<能力>（帶 X-Aip-Callback-Token，不用自備金鑰）。只是提醒，不影響上架。",
