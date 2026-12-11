@@ -489,6 +489,21 @@ class BuildSite(unittest.TestCase):
         for w in ["看起來是自備 <服務名> 的設定：平台不提供，要自己填；建議改用平台能力 /cap/<能力>（不用自備金鑰）。", "照常可以送出"]:
             self.assertIn(w, pf, w)
 
+    def test_allowlist_appendix(self):
+        """v3.6.2：附錄的允許清單是開發商挑套件的依據；少列一個，開發商會以為用了就被警告。pytest 與 @testing-library/dom 是範本每次都用到的兩個。"""
+        s = article(self.read("package-and-scan.html"))
+        sec = re.search(r'<h2 id="附錄相依套件允許清單">.*', s, flags=re.S).group(0)
+        py = re.findall(r"<code>(.*?)</code>", re.search(r'<h3 id="python">.*?</table>', sec, flags=re.S).group(0))
+        npm = [html.unescape(x) for x in re.findall(r"<code>(.*?)</code>", re.search(r'<h3 id="npm">.*?</table>', sec, flags=re.S).group(0))]
+        self.assertEqual([len(py), len(npm)], [32, 26])
+        self.assertEqual([len(set(py)), len(set(npm))], [32, 26])   # 沒有重複
+        self.assertEqual(py, sorted(py))
+        self.assertEqual(npm, sorted(npm))
+        self.assertIn("pytest", py)
+        self.assertIn("@testing-library/dom", npm)
+        self.assertEqual([x for x in py if x.startswith("pytest")], ["pytest"])   # 只收 pytest 本身，外掛不在清單內
+        self.assertIn("比對的是完整的套件名稱", strip(sec))
+
     def test_google_409_details_verbatim(self):
         """v3.6.1：〈Google 連線的 409〉表列的 detail 是使用者實際看到的字，工具頁會拿來比對或顯示；須與平台回的四句逐字相同、不多不少。"""
         s = article(self.read("platform-interface.html"))
