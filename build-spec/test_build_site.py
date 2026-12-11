@@ -437,6 +437,16 @@ class BuildSite(unittest.TestCase):
             text = strip(open(p, encoding="utf-8").read())
             self.assertEqual(re.findall(r"(?<![A-Za-z])Hub(?![A-Za-z])", text), [], os.path.basename(p))
 
+    def test_local_dev_google_header(self):
+        """v3.6.0：本機預覽帶 Google 連線標頭的說明（token 來源、沒填的 409、LINE 不帶、第二個範例）要寫在本機開發頁。"""
+        t = strip(self.read("local-dev.html"))
+        for w in ["Google 連線標頭在本機", "conn.google", "aiop.local.json", "請先連結 Google", "不帶 X-Aip-Conn-line", "drive_folders"]:
+            self.assertIn(w, t, w)
+        self.assertEqual(t.count("不帶 X-Aip-Conn-line"), 2)   # 差異表列與說明表各一次
+        # 第二個範例放在開發新手包，下載頁與範例目錄不收
+        self.assertNotIn("drive_folders", strip(self.read("downloads.html")))
+        self.assertFalse(os.path.exists(os.path.join(DOCS, "範例", "drive_folders")))
+
     def test_status_has_line_conn(self):
         t = strip(self.read("status.html"))
         self.assertIn("conn: line", t)
