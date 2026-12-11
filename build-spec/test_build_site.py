@@ -504,6 +504,12 @@ class BuildSite(unittest.TestCase):
         self.assertIn("@testing-library/dom", npm)
         self.assertEqual([x for x in py if x.startswith("pytest")], ["pytest"])   # 只收 pytest 本身，外掛不在清單內
         self.assertIn("比對的是完整的套件名稱", strip(sec))
+        self.assertNotIn("其他 @testing-library/ 開頭", strip(sec))   # 會被讀成整組都不在清單；清單其實有 react、user-event
+        self.assertEqual([x for x in npm if x.startswith("@testing-library/")], ["@testing-library/dom", "@testing-library/react", "@testing-library/user-event"])
+        # 自帶金鑰的範例正好會觸發平台能力建議：兩頁要互相指得到，不然開發商照範例寫卻看到警告
+        pi = article(self.read("platform-interface.html"))
+        self.assertIn('href="package-and-scan.html#平台能力建議"', pi)
+        self.assertIn("這只是提醒，不影響掃描結果", strip(pi))
 
     def test_google_409_details_verbatim(self):
         """v3.6.1：〈Google 連線的 409〉表列的 detail 是使用者實際看到的字，工具頁會拿來比對或顯示；須與平台回的四句逐字相同、不多不少。"""
