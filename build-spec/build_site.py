@@ -92,6 +92,11 @@ def md2html(md):
     return out
 
 
+def human_size(n):
+    """下載頁檔案大小：未滿 0.1 MB 用 KB（Word 約 30 KB，原本顯示成 0.0 MB）。"""
+    return f"{n / 1048576:.1f} MB" if n >= 0.1 * 1048576 else f"{max(1, round(n / 1024))} KB"
+
+
 def strip_tags(s):
     return html.unescape(re.sub(r"<[^>]+>", "", s)).strip()
 
@@ -386,7 +391,7 @@ def main(out=OUT):
             dl.append(os.path.basename(src))
     for mf in sorted(glob.glob(os.path.join(EXAMPLE_DIR, "*", "manifest.yaml"))):
         dl.append(pack_example(os.path.dirname(mf), os.path.join(out, "downloads")))
-    size = lambda f: f"{os.path.getsize(os.path.join(out, 'downloads', f)) / 1048576:.1f} MB"
+    size = lambda f: human_size(os.path.getsize(os.path.join(out, 'downloads', f)))
     dl_rows = "".join(f'<tr><td><a href="downloads/{html.escape(f)}" download>{html.escape(f)}</a></td><td>{size(f)}</td></tr>' for f in dl)
     starter = "https://github.com/RamonLiao/AiOperator-Starter"
     dl_body = (f'<h1 class="title">下載</h1><p class="lede">開發新手包、範例項目與規格文件的離線版（PDF／Word），與網站內容同源。</p>'
