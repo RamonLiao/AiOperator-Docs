@@ -118,6 +118,21 @@ class BuildSite(unittest.TestCase):
         self.assertEqual(re.findall(r'href="([^"]+)"', grp),
                          ["external-flow.html", "ext-files-api.html", "ext-connections-api.html", "ch15.html", "appendix-g.html"])
 
+    def test_no_stale_ext_api_status(self):
+        """檔案 API、連線 API 已於測試與正式環境開放：入門各頁與承包商版現行條文（不含 `>` 開頭的歷史版本說明）
+        不得再留「只在測試環境開放」「正式環境（開放前／尚未開放）」「第 5 層…在測試環境開放」這類舊說法。
+        部署在平台的項目「尚未開放檔案存放」是正確說法，不在禁止之列。"""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        paths = glob.glob(os.path.join(root, "入門", "*.md")) + [os.path.join(root, "項目開發規格-承包商版.md")]
+        stale = [r"只在測試環境開放", r"正式環境(開放前|尚未開放)", r"須等正式環境", r"(第 5 層|雲端存儲|檔案 API|連線 API)[^|\n]{0,40}在測試環境開放",
+                 r"測試環境開放[^|\n]{0,20}正式環境(開放前|尚未)"]
+        for p in paths:
+            for n, line in enumerate(open(p, encoding="utf-8"), 1):
+                if line.startswith(">"):
+                    continue
+                for pat in stale:
+                    self.assertIsNone(re.search(pat, line), f"{os.path.basename(p)}:{n} 舊說法 {pat}：{line.strip()[:60]}")
+
     def test_ext_api_pages(self):
         """部署在外部的檔案 API、連線 API：狀態標示（測試與正式環境都已開放）、只提供企業帳號、宣告步驟與畫面用字、LINE token 處理；
         內部名稱由 test_no_internal_names 的本機清單檢查；舊的「只有兩個介面」「不能使用連線」說法不能回來。"""
