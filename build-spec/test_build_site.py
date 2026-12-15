@@ -115,7 +115,24 @@ class BuildSite(unittest.TestCase):
         """外部廠商要的東西集中在「部署在外部」群組：SOP、第十五章規則、附錄 G 的 API，不用跳到附錄區找。"""
         s = self.read("index.html")
         grp = re.search(r'<div class="nav-grp">部署在外部</div>(.*?)<div class="nav-grp">', s, flags=re.S).group(1)
-        self.assertEqual(re.findall(r'href="([^"]+)"', grp), ["external-flow.html", "ch15.html", "appendix-g.html"])
+        self.assertEqual(re.findall(r'href="([^"]+)"', grp),
+                         ["external-flow.html", "ext-files-api.html", "ext-connections-api.html", "ch15.html", "appendix-g.html"])
+
+    def test_ext_api_pages(self):
+        """部署在外部的檔案 API、連線 API：狀態標示（只有測試環境開放）、只提供企業帳號、LINE token 處理；
+        內部名稱由 test_no_internal_names 的本機清單檢查；舊的「只有兩個介面」「不能使用連線」說法不能回來。"""
+        files, conns = article(self.read("ext-files-api.html")), article(self.read("ext-connections-api.html"))
+        for page in (files, conns):
+            t = strip(page)
+            self.assertIn("只在測試環境開放，正式環境尚未開放", t)
+        tc = strip(conns)
+        for w in ("不提供", "員工個人帳號", "宣告方式將另行公告", "沒有到期時間", "不寫進 log", "not_available_in_test"):
+            self.assertIn(w, tc, w)
+        for name in ("ch15.html", "appendix-g.html", "status.html", "start.html", "capabilities-and-domains.html"):
+            t = strip(self.read(name))
+            for w in ("只有兩個介面", "只有這兩個介面", "雙方唯一的資料交換", "只能部署在平台"):
+                self.assertNotIn(w, t, f"{name}：{w}")
+        self.assertNotIn("部署在外部的項目不能使用平台上的連線", strip(self.read("status.html")))
 
     def test_index_start_card_first(self):
         """帶著點子的人先看到「從這裡開始」：入口卡要排在分流卡（platform-flow）之前。"""
