@@ -119,15 +119,26 @@ class BuildSite(unittest.TestCase):
                          ["external-flow.html", "ext-files-api.html", "ext-connections-api.html", "ch15.html", "appendix-g.html"])
 
     def test_ext_api_pages(self):
-        """部署在外部的檔案 API、連線 API：狀態標示（只有測試環境開放）、只提供企業帳號、LINE token 處理；
+        """部署在外部的檔案 API、連線 API：狀態標示（測試與正式環境都已開放）、只提供企業帳號、宣告步驟與畫面用字、LINE token 處理；
         內部名稱由 test_no_internal_names 的本機清單檢查；舊的「只有兩個介面」「不能使用連線」說法不能回來。"""
         files, conns = article(self.read("ext-files-api.html")), article(self.read("ext-connections-api.html"))
         for page in (files, conns):
             t = strip(page)
-            self.assertIn("只在測試環境開放，正式環境尚未開放", t)
+            self.assertIn("測試環境與正式環境都已開放", t)
+            for w in ("只在測試環境開放", "正式環境尚未開放", "另行公告", "另行通知"):
+                self.assertNotIn(w, t, w)
         tc = strip(conns)
-        for w in ("不提供", "員工個人帳號", "宣告方式將另行公告", "沒有到期時間", "不寫進 log", "not_available_in_test"):
+        for w in ("不提供", "員工個人帳號", "怎麼宣告連線", "外部服務連線（選填）", "修改資訊／網址", "LINE 官方帳號",
+                  "測試機無法測 LINE，上架後才能取得", "雲端硬碟（只限本服務建立或開啟的檔案）", "寄送 Gmail", "行事曆活動",
+                  "drive.file", "spreadsheets", "gmail.send", "calendar.events", "forms.body",
+                  "沒有到期時間", "不寫進 log", "not_available_in_test", "upstream_unavailable", "不用請企業重新連結"):
             self.assertIn(w, tc, w)
+        for page in ("status.html", "start.html", "external-flow.html", "capabilities-and-domains.html", "ch15.html"):
+            t = strip(self.read(page))
+            for w in ("只在測試環境開放", "正式環境尚未開放", "須等正式環境開放後才能上架"):
+                self.assertNotIn(w, t, f"{page}：{w}")
+        for w in ("每日／每月用量查詢", "報表查詢與匯出"):   # 平台沒有這個頁面
+            self.assertNotIn(w, strip(self.read("external-flow.html")), w)
         for name in ("ch15.html", "appendix-g.html", "status.html", "start.html", "capabilities-and-domains.html"):
             t = strip(self.read(name))
             for w in ("只有兩個介面", "只有這兩個介面", "雙方唯一的資料交換", "只能部署在平台"):

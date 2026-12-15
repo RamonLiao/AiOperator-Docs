@@ -8,7 +8,7 @@ summary: 部署在外部的項目取得企業在平台連結的 LINE、Google �
 
 部署在外部的項目可以透過這組 API，取得企業已在 AI 營運官連結的 LINE 官方帳號與 Google 帳號的憑證，自己呼叫對方的 API；使用者不用在你的服務再輸入一次。
 
-> **目前狀態：只在測試環境開放，正式環境尚未開放。** 在正式環境呼叫這組 API 會回 404。連線宣告的操作畫面尚未提供，宣告方式將另行公告。上架申請的項目若用到這組 API，須等正式環境開放後才能上架。
+> **目前狀態：測試環境與正式環境都已開放。** 項目須先在 AI 營運官宣告要用的連線，見〈[怎麼宣告連線](#怎麼宣告連線)〉。
 
 適用對象是部署在外部的項目。部署在平台的項目不用這組 API，後端從 `X-Aip-Conn-*` 標頭取得連線，見[平台介面](platform-interface.html#連線)。
 
@@ -22,19 +22,44 @@ summary: 部署在外部的項目取得企業在平台連結的 LINE、Google �
 
 兩個前提都成立才會發出 token：
 
-1. **項目已宣告。** 項目須先宣告要用哪些連線：LINE，以及 Google 與它的權限範圍。未宣告的連線回 403 `not_declared`。宣告方式將另行公告。
+1. **項目已宣告。** 項目須先宣告要用哪些連線：LINE，以及 Google 與它的權限範圍。未宣告的連線回 403 `not_declared`。宣告方式見下方〈怎麼宣告連線〉。
 2. **企業已加入這個項目。** 企業啟用項目即同意提供已宣告的連線。企業沒有加入，回 403 `forbidden`。
 
 平台每次請求都重新檢查加入狀態、項目是否停用與宣告內容，不快取。
 
 Google 可宣告與取得的權限範圍以[目前開放狀態](status.html#google-連線)的 `google_scopes` 為準；屬於 Google 受限範圍的權限（例如 `gmail.readonly`）不提供，回 403 `scope_not_allowed`。
 
+## 怎麼宣告連線
+
+宣告在 AI 營運官的項目資訊表單勾選，不用寫程式，也不用呼叫 API。
+
+1. 新建項目時，在第 1 步「項目資訊」的表單填；已建立的項目，開啟項目，在項目資訊按「修改資訊／網址」（只有建立這個項目的帳號可以改，且只能改最新版次）。
+2. 找到表單區塊「外部服務連線（選填）」，只勾用得到的項目（對應見下表）。
+3. 儲存。有變更會產生新版次，要到第 3 步部署才會套用到測試機。
+4. 測試機部署後即可測 Google；LINE 在測試機無法測（表單選項下方寫著「測試機無法測 LINE，上架後才能取得」）。正式環境要申請上架，核准後才生效。
+
+帳號由各公司自己在平台連結，你不用設定。
+
+| 表單選項 | 宣告的連線 | API 的 `scopes` 簡寫 | 完整網址（`list` 回傳的格式） |
+|---|---|---|---|
+| LINE 官方帳號 | `line` | （不適用） | — |
+| Google：雲端硬碟（只限本服務建立或開啟的檔案） | `google` | `drive.file` | `https://www.googleapis.com/auth/drive.file` |
+| Google：試算表 | `google` | `spreadsheets` | `https://www.googleapis.com/auth/spreadsheets` |
+| Google：寄送 Gmail | `google` | `gmail.send` | `https://www.googleapis.com/auth/gmail.send` |
+| Google：行事曆活動 | `google` | `calendar.events` | `https://www.googleapis.com/auth/calendar.events` |
+| Google：表單 | `google` | `forms.body` | `https://www.googleapis.com/auth/forms.body` |
+
+- 勾了 Google 底下任一項，就是宣告了 `google`，宣告的權限是勾選的那幾項。取得 token 時 `scopes` 填簡寫或完整網址都可以，須是勾選項目的子集；不填就是勾選的全部。
+- 沒勾的連線，呼叫取得 token 回 403 `not_declared`；Google 權限沒勾，回 403 `scope_not_declared`。
+- 這裡只宣告「你的服務要用什麼」；實際拿不拿得到 token，還要看企業是否加入項目、是否已連結帳號（見〈409 的 `reason`〉）。
+- 目前不提供員工個人帳號。
+
 ## 網址與功能
 
 | 環境 | 網址 | 狀態 |
 |---|---|---|
 | 測試 | `https://testaipserver.tw66.com.tw` | 開放 |
-| 正式 | `https://aipserver.tw66.com.tw` | 尚未開放 |
+| 正式 | `https://aipserver.tw66.com.tw` | 開放 |
 
 | 功能 | 方法與路徑 | 成功回應 |
 |---|---|---|
@@ -50,7 +75,7 @@ Google 可宣告與取得的權限範圍以[目前開放狀態](status.html#goog
 | `X-Pitem-Id` | SSO 傳入的 `pitem`（字串），與用量回報的 `pitemid` 是同一個值。測試與正式環境的值可能不同，每次登入從 payload 讀取，不能寫死（見[附錄 G.2.2](appendix-g.html#g-2-2)） |
 | `X-Encrytext` | 下表的 JSON，以該項目的 API 金鑰加密後的字串 |
 
-加密方式與[用量回報](appendix-g.html#g-4-2)相同：AES-GCM，金鑰是 SHA-256(API 金鑰)，IV 隨機 12 位元組，輸出 `Base64(IV + 密文 + Tag)`，Tag 16 位元組，沒有附加驗證資料（AAD）。Base64 用標準字母表、含結尾 `=`、不含換行。API 金鑰是[取得金鑰](external-flow.html)那一步的那一把，測試與正式環境各一把。每個標頭只能出現一次，重複或缺少回 400 `bad_request`。這個驗證方式與[檔案 API](ext-files-api.html)相同。
+加密方式與[用量回報](appendix-g.html#g-4-2)相同：AES-GCM，金鑰是 SHA-256(API 金鑰)，IV 隨機 12 位元組，輸出 `Base64(IV + 密文 + Tag)`，Tag 16 位元組，沒有附加驗證資料（AAD）。Base64 用標準字母表、含結尾 `=`、不含換行。API 金鑰是[取得金鑰](external-flow.html)那一步的那一把，測試與正式環境各一把。每個標頭只能出現一次，重複或缺少回 400 `bad_request`；`X-Pitem-Id` 須是 1 到 10 位的數字字串、不以 0 開頭，格式不符也回 400 `bad_request`。這個驗證方式與[檔案 API](ext-files-api.html)相同。
 
 ### 加密內容的欄位
 
@@ -142,25 +167,25 @@ LINE：
 {"access_token": "<LINE channel access token>", "expires_in": null}
 ```
 
-**LINE 的 channel access token 沒有到期時間**（`expires_in` 是 `null`），發出後平台無法收回。只提供 token，不提供 channel secret。處理方式：
+取得的是企業在平台設定的 LINE channel access token，**平台不另外給到期時間**（`expires_in` 是 `null`），發出後平台無法收回。只提供 token，不提供 channel secret。請妥善保存，並注意：
 
 - 只存在你的伺服器端，不傳到瀏覽器、手機 App 或前端程式，不轉給第三方。
 - 不寫進 log、錯誤回報、監控系統與截圖；除錯時只記有沒有取得，不記內容。
-- 需要時再呼叫取得 token；用不到就不要長期保存。企業可以在 LINE 後台重新發行 token 讓舊的失效，收到 LINE 回應 token 無效時，重新呼叫這支 API。
+- 企業可能隨時在 LINE 後台撤銷或重新發行 token，舊的就會失效。收到 LINE 回應授權錯誤（token 無效）時，重新呼叫這支 API 取得目前的 token；用不到就不要長期保存。
 
 每次成功取得 token，平台都留下紀錄（項目、企業、連線種類與權限範圍，不含 token）。
 
 ## 測試環境與正式環境的差異
 
-| | 測試環境（測試模式） | 正式環境（尚未開放） |
+| | 測試環境（測試模式） | 正式環境 |
 |---|---|---|
-| 對象 | 從測試入口進入的測試員工本人（見[上架流程](external-flow.html)步驟 5） | 已加入項目的企業 |
+| 對象 | 從測試入口進入的測試員工本人（見[上架流程](external-flow.html)步驟 5） | 已加入項目的企業；項目申請上架、核准後才生效 |
 | Google | 測試員工本人連結的 Google 帳號；沒有就回 409 `no_connection` | 企業連結的 Google 帳號 |
 | LINE | 不提供，回 409 `needs_setup`，`reason` 是 `not_available_in_test`；LINE 請用自己的測試頻道 | 企業的 LINE 官方帳號 |
 | 企業層連線 | 不提供；測試公司由各廠商共用，不會交出企業層的 token | 提供 |
-| 項目宣告 | 同樣要先宣告 | 同樣要先宣告 |
+| 項目宣告 | 同樣要先宣告；測試機部署後即可測 Google | 同樣要先宣告；核准後才生效 |
 
-測試模式只服務該項目登記的測試員工；用測試公司裡其他員工的身分呼叫，回 403 `forbidden`。測試環境能驗證的是流程、欄位與錯誤處理；LINE 與企業層 Google 的實際取得只有正式環境開放後才能測。
+測試模式只服務該項目登記的測試員工；用測試公司裡其他員工的身分呼叫，回 403 `forbidden`。測試環境能驗證的是流程、欄位與錯誤處理；LINE 與企業層 Google 的實際取得只在正式環境（核准後）。
 
 ## 上限
 
@@ -179,18 +204,18 @@ LINE：
 
 | HTTP | 代碼 | 說明 |
 |---|---|---|
-| 400 | `bad_request` | 標頭缺少或重複、JSON 欄位缺少或型別錯誤、`connector` 不是 `google` 或 `line`、`scopes` 不是非空的字串清單 |
+| 400 | `bad_request` | 標頭缺少或重複、`X-Pitem-Id` 格式不符、JSON 欄位缺少或型別錯誤、`connector` 不是 `google` 或 `line`、`scopes` 不是非空的字串清單 |
 | 401 | `bad_auth` | `X-Pitem-Id`、API 金鑰或加密有誤。常見原因：`pitem` 寫死，或測試與正式環境的值混用 |
 | 401 | `replay` | `ts` 超出時窗，或 `nonce` 已使用 |
 | 403 | `forbidden` | `staffid` 無效、企業未加入這個項目、項目已停用，或測試模式的身分不是該項目的測試員工 |
 | 403 | `not_declared` | 項目沒有宣告這個連線 |
 | 403 | `scope_not_declared` | 要求的 Google 權限不在項目宣告內 |
 | 403 | `scope_not_allowed` | 要求的 Google 權限平台不開放 |
-| 404 | — | 功能在該環境尚未開放（內容不是上述格式） |
+| 404 | — | 網址或路徑不存在（內容不是上述格式） |
 | 409 | `needs_setup` | 現在拿不到憑證，依 `reason` 處理（見下） |
 | 429 | `rate_limited` | 請求過於頻繁，依 `Retry-After` 等待 |
 | 500 | `internal` | 平台沒能寫入取得紀錄，因此沒有發出 token；稍後重試 |
-| 502 | `upstream_unavailable` | Google 暫時無法發出 token，稍後重試 |
+| 502 | `upstream_unavailable` | Google 故障、限流（5xx 或 429）、連線失敗，或回應內容損壞，沒有取得 token。稍後重試即可，不用請企業重新連結 |
 | 503 | `unavailable` | 平台暫時無法服務，稍後重試 |
 
 ### 409 的 `reason`
@@ -204,7 +229,7 @@ LINE：
 | `needs_setup` | 連線授權已失效，需要重新連結 | 企業重新連結 |
 | `not_available_in_test` | 測試環境不提供這個連線 | 改用自己的測試頻道 |
 
-收到 409 時，你的服務顯示「請企業管理者先到 AI 營運官設定連線」之類的訊息，不要反覆重試。
+只有 409 `needs_setup` 才需要企業處理；502、503 是暫時的問題，不要引導使用者重新連結。收到 409 時，你的服務顯示「請企業管理者先到 AI 營運官設定連線」之類的訊息，不要反覆重試。
 
 ## 範例程式
 

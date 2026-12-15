@@ -8,7 +8,7 @@ summary: 部署在外部的項目替使用者存取檔案：上傳、下載、�
 
 部署在外部的項目可以透過這組 API，把使用者的檔案存在平台，不用自己建儲存空間。檔案依「企業、項目、存放層」分開，每個項目只能存取自己存放的檔案。
 
-> **目前狀態：只在測試環境開放，正式環境尚未開放。** 在正式環境呼叫這組 API 會回 404 `not_found`。開放時我方另行通知。上架申請的項目若用到這組 API，須等正式環境開放後才能上架。
+> **目前狀態：測試環境與正式環境都已開放。**
 
 適用對象是部署在外部的項目。部署在平台的項目長存的 JSON 資料用[平台介面](platform-interface.html#存放)的 KV；檔案存放尚未開放（見[目前開放狀態](status.html)）。
 
@@ -17,7 +17,7 @@ summary: 部署在外部的項目替使用者存取檔案：上傳、下載、�
 | 環境 | 網址 | 狀態 |
 |---|---|---|
 | 測試 | `https://testaipserver.tw66.com.tw` | 開放 |
-| 正式 | `https://aipserver.tw66.com.tw` | 尚未開放 |
+| 正式 | `https://aipserver.tw66.com.tw` | 開放 |
 
 四支 API 都是 `POST`，沒有查詢字串：
 
@@ -39,7 +39,7 @@ summary: 部署在外部的項目替使用者存取檔案：上傳、下載、�
 
 加密方式與[用量回報](appendix-g.html#g-4-2)相同：AES-GCM，金鑰是 SHA-256(API 金鑰)，IV 隨機 12 位元組，輸出 `Base64(IV + 密文 + Tag)`，Tag 16 位元組，沒有附加驗證資料（AAD）。Base64 用標準字母表、含結尾 `=`、不含換行。API 金鑰是[取得金鑰](external-flow.html)那一步的那一把，測試與正式環境各一把。
 
-每個標頭只能出現一次；重複或缺少回 400 `bad_request`。
+每個標頭只能出現一次；重複或缺少回 400 `bad_request`。`X-Pitem-Id` 須是 1 到 10 位的數字字串、不以 0 開頭，格式不符也回 400 `bad_request`。
 
 ### 加密內容的欄位
 
@@ -103,7 +103,7 @@ Content-Length: <檔案位元組數>
 ```
 
 - 須帶 `Content-Length`，不接受分塊傳輸（缺少回 411 `length_required`）。
-- 平台邊收邊算 SHA-256。實際收到的大小或 SHA-256 與加密內容的 `size`、`sha256` 不符，回 422 `mismatch`，檔案不會存入。
+- 平台邊收邊算 SHA-256。實際收到的位元組數少於、或 SHA-256 與加密內容的 `size`、`sha256` 不符，回 422 `mismatch`；實際收到的位元組數**超過** `Content-Length` 宣告的大小，則回 413 `too_large`（不是 422）。兩者檔案都不會存入。
 - `mode: add` 而路徑已有檔案，回 409 `exists`。`overwrite` 會把原本的目前版本變成舊版，新檔成為目前版本。
 - 兩個請求同時寫同一個路徑，其中一個可能回 409 `conflict`，稍後重試。
 
@@ -115,7 +115,7 @@ Content-Length: <檔案位元組數>
 {"staffid": "<SSO 收到的 staffid>", "space": "personal", "path": "報價/2026-12/a.xlsx", "ts": 1781000000, "nonce": "b81e0d44a7f2459c9e3a6d1f0c7b2a58"}
 ```
 
-成功回 200，內容是檔案本體；`Content-Type: application/octet-stream`，`Content-Disposition` 帶路徑最後一段當檔名，並帶 `Content-Length`、`X-Content-Type-Options: nosniff`、`Cache-Control: no-store`。不帶 `file_id` 是目前版本；帶 `file_id` 是該路徑的指定版本（包括舊版），不屬於這個路徑的 `file_id` 回 404 `not_found`。`file_id` 不是 UUID 格式回 400 `bad_request`。
+成功回 200，內容是檔案本體；`Content-Type: application/octet-stream`，`Content-Disposition` 帶路徑最後一段當檔名，並帶 `Content-Length`、`X-Content-Type-Options: nosniff`、`Cache-Control: no-store`。不帶 `file_id` 是目前版本；帶 `file_id` 是該路徑的指定版本（包括舊版），不屬於這個路徑的 `file_id` 回 404 `not_found`。`file_id` 只收小寫的 UUID（含連字號）；大寫或其他格式回 400 `bad_request`。下載另帶 `Content-Security-Policy: sandbox`，瀏覽器不會在你的網域執行檔案內容；仍請把下載的內容當不受信任的資料處理。
 
 ## 列出
 
@@ -193,19 +193,19 @@ Content-Length: <檔案位元組數>
 
 | HTTP | 代碼 | 說明 |
 |---|---|---|
-| 400 | `bad_request` | 標頭缺少或重複、JSON 欄位缺少或型別錯誤、`space` 或 `mode` 不合法、`sha256` 格式不對、`file_id` 不合法、上傳中斷 |
+| 400 | `bad_request` | 標頭缺少或重複、`X-Pitem-Id` 格式不符、JSON 欄位缺少或型別錯誤、`space` 或 `mode` 不合法、`sha256` 格式不對、`file_id` 不是小寫 UUID、上傳中斷 |
 | 400 | `bad_path` | 路徑不合規則 |
 | 400 | `is_current` | 刪除指定的 `file_id` 是目前版本 |
 | 401 | `bad_auth` | `X-Pitem-Id`、API 金鑰或加密有誤。常見原因：`pitem` 寫死，或測試與正式環境的值混用 |
 | 401 | `replay` | `ts` 超出時窗，或 `nonce` 已使用 |
 | 403 | `forbidden` | `staffid` 無效、使用者所屬企業未加入這個項目，或項目已停用 |
-| 404 | `not_found` | 檔案或版本不存在；功能在該環境尚未開放 |
+| 404 | `not_found` | 檔案或版本不存在 |
 | 409 | `exists` | `mode: add` 而路徑已有檔案 |
 | 409 | `conflict` | 並發寫入衝突，稍後重試 |
 | 411 | `length_required` | 上傳缺少 `Content-Length` |
-| 413 | `too_large` | 超過單檔上限 |
+| 413 | `too_large` | 超過單檔上限，或實際收到的位元組超過 `Content-Length` 宣告的大小 |
 | 413 | `quota_exceeded` | 超過容量上限 |
-| 422 | `mismatch` | 實際大小或 SHA-256 與加密內容不符 |
+| 422 | `mismatch` | `Content-Length` 與 `size` 不一致、實際大小少於宣告、或 SHA-256 與加密內容不符 |
 | 429 | `rate_limited` | 請求過於頻繁或同時數過多，依 `Retry-After` 等待 |
 | 503 | `unavailable` | 平台暫時無法服務，稍後重試 |
 
