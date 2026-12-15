@@ -577,6 +577,18 @@ class BuildSite(unittest.TestCase):
         self.assertIn("google_scopes", why["此項目未宣告 Google 權限"])
         self.assertIn("未開放的範圍", why["此項目要求的 Google 權限不開放"])
 
+    def test_google_outage_is_not_409(self):
+        """Google 故障／限流是 502（逾時 504），稍後重試；寫成 409「請先連結 Google」會讓開發商叫使用者白白重新授權。"""
+        s = article(self.read("platform-interface.html"))
+        sec = strip(re.search(r'<h3 id="google-連線的-409">.*?(?=<h[23]\b)', s, flags=re.S).group(0))
+        for w in ["限流（5xx 或 429）", "不是 409", "504 服務回應逾時", "不要引導使用者重新連結", "授權已失效"]:
+            self.assertIn(w, sec, w)
+        self.assertNotIn("平台換不到", sec)
+        rows = {(a, strip(d)): strip(w) for a, d, w in
+                re.findall(r"<tr[^>]*>\s*<td>(\d{3})</td>\s*<td>(.*?)</td>\s*<td>(.*?)</td>", s, flags=re.S)}
+        self.assertIn("Google 故障、限流", rows[("502", "服務暫時無法使用")])
+        self.assertIn("等 Google 回應逾時", rows[("504", "服務回應逾時")])
+
     def test_local_preview_google_scope_not_allowed(self):
         """v3.6.1：本機預覽對 google_scopes 的三關與平台同序（沒宣告 → 未開放 → 沒填 token）；少寫「未開放」這關，開發商會以為本機綠＝上平台也綠。"""
         s = article(self.read("local-dev.html"))
