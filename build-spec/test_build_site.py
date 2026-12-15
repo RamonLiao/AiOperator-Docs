@@ -133,6 +133,15 @@ class BuildSite(unittest.TestCase):
                 for pat in stale:
                     self.assertIsNone(re.search(pat, line), f"{os.path.basename(p)}:{n} 舊說法 {pat}：{line.strip()[:60]}")
 
+    def test_declared_connections_pending_approval_note(self):
+        """宣告了 LINE 或 Google 連線的項目，正式版目前暫不核准上架：連線 API 頁、開放狀態頁、上架流程、第十五章說法一致；
+        不寫原因細節，只說平台正在完善企業授權的告知與確認流程；也不得再寫「企業啟用項目即同意」。"""
+        for name in ("ext-connections-api.html", "status.html", "external-flow.html", "ch15.html"):
+            t = strip(self.read(name))
+            self.assertIn("暫不核准上架", t, name)
+        self.assertIn("告知與確認流程", strip(self.read("ext-connections-api.html")))
+        self.assertNotIn("即同意", strip(self.read("ext-connections-api.html")))
+
     def test_ext_api_pages(self):
         """部署在外部的檔案 API、連線 API：狀態標示（測試與正式環境都已開放）、只提供企業帳號、宣告步驟與畫面用字、LINE token 處理；
         內部名稱由 test_no_internal_names 的本機清單檢查；舊的「只有兩個介面」「不能使用連線」說法不能回來。"""
