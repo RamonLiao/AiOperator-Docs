@@ -246,6 +246,14 @@ class BuildSite(unittest.TestCase):
         self.assertEqual(len(ai), 2, "快速上手要有示範、自己的項目兩份提示詞")
         for p in ai:
             self.assertIn("AGENTS.md", p)
+            # 使用者在空資料夾貼提示詞也要能開工：AI 自己下載新手包並安裝，而且排在讀 AGENTS.md 之前
+            clone = "git clone https://github.com/RamonLiao/AiOperator-Starter.git"
+            self.assertIn(clone, p)
+            self.assertIn("npm install", p)
+            self.assertLess(p.index(clone), p.index("npm install"))
+            self.assertLess(p.index("npm install"), p.index("請先讀"))
+            # 文件 repo 內有舊版 kit 的流程，不能叫 AI 整包下載
+            self.assertNotIn("AiOperator-Docs", p)
 
     def test_onboarding_no_stale_preview_claims(self):
         # 開發新手包 v0.1 已提供本機預覽、要求 Node 22：入門不得再寫本機預覽準備中或 Node.js 20
