@@ -10,7 +10,7 @@ summary: 部署在外部的項目替使用者存取檔案：上傳、下載、�
 
 > **目前狀態：測試環境與正式環境都已開放。**
 
-適用對象是部署在外部的項目。部署在平台的項目長存的 JSON 資料用[平台介面](platform-interface.html#存放)的 KV；檔案存放尚未開放（見[目前開放狀態](status.html)）。
+適用對象是部署在外部的項目。部署在平台的項目長存的 JSON 資料用[平台介面](platform-interface.html#存放)的 KV，檔案用其中的[檔案存放](platform-interface.html#檔案存放)（見[目前開放狀態](status.html)）。
 
 ## 網址與功能
 

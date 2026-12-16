@@ -121,7 +121,7 @@ class BuildSite(unittest.TestCase):
     def test_no_stale_ext_api_status(self):
         """檔案 API、連線 API 已於測試與正式環境開放：入門各頁與承包商版現行條文（不含 `>` 開頭的歷史版本說明）
         不得再留「只在測試環境開放」「正式環境（開放前／尚未開放）」「第 5 層…在測試環境開放」這類舊說法。
-        部署在平台的項目「尚未開放檔案存放」是正確說法，不在禁止之列。"""
+        v3.8.10 起部署在平台的項目也已開放檔案存放。"""
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         paths = glob.glob(os.path.join(root, "入門", "*.md")) + [os.path.join(root, "項目開發規格-承包商版.md")]
         stale = [r"只在測試環境開放", r"正式環境(開放前|尚未開放)", r"須等正式環境", r"(第 5 層|雲端存儲|檔案 API|連線 API)[^|\n]{0,40}在測試環境開放",
@@ -228,6 +228,30 @@ class BuildSite(unittest.TestCase):
             u = strip(article(self.read(p)))
             self.assertIn("在上架平台的項目頁查看", u, p)
             self.assertNotIn("取得金鑰那一步", u, p)
+
+    def test_platform_file_storage(self):
+        """v3.8.10：部署在平台的項目開放檔案存放。數字抄自平台程式（單檔 50 MiB、暫存 3 天／512／200 MiB、長存 1 GiB、
+        429 的次數與同時數）；少一個，開發商就會照舊文以為「只能用 KV」或不知道要處理 429。"""
+        t = strip(article(self.read("platform-interface.html")))
+        for w in ("檔案存放", "單檔上限 50 MiB", "3 天", "每家公司每個項目 512 MiB，其中每人 200 MiB", "每家公司每個項目 1 GiB，含舊版本",
+                  "aiop.upload", "/files/keep", "/files/content", "/files/temp", "shell-v0.2.5", "重新建置",
+                  "每分鐘 120 次", "每分鐘 600 次", "同時寫入 4 個", "同時讀取 8 個", "同時列出 1 個", "同時 16 個", "Retry-After",
+                  "body_timeout", "quota_exceeded", "length_required", "mismatch", "is_current", "forbidden_source", "不掃毒", "_uploads/"):
+            self.assertIn(w, t, w)
+        self.assertNotIn("整份請求受同一個上限，大檔不可行", t)
+        self.assertNotIn("需要長存的資料只能放在平台的 KV。", t)
+        for name in ("status.html", "capabilities-and-domains.html", "ext-files-api.html"):
+            u = strip(article(self.read(name)))
+            self.assertIn("檔案存放", u, name)
+            for w in ("部署在平台的項目尚未開放檔案存放", "部署在平台的項目：未開放", "檔案存放尚未開放", "一頁式活動報名網頁"):
+                self.assertNotIn(w, u, f"{name}：{w}")
+        # 掃描訊息與引用處同一句（Hub 的掃描文案要同步改）
+        for name in ("package-and-scan.html",):
+            self.assertIn("要長存資料請用平台 KV 或檔案存放。", strip(article(self.read(name))), name)
+        # 上傳頁完整網址與 MTS 帳號取得方式
+        pf = strip(article(self.read("platform-flow.html")))
+        for w in ("https://aihub.tw66.com.tw/upload", "沒有自助註冊"):
+            self.assertIn(w, pf, w)
 
     def test_index_start_card_first(self):
         """帶著點子的人先看到「從這裡開始」：入口卡要排在分流卡（platform-flow）之前。"""
