@@ -3,14 +3,14 @@ title: 連線 API（部署在外部）
 slug: ext-connections-api
 group: 部署在外部
 order: 3
-summary: 部署在外部的項目取得企業的 LINE、Google，或員工個人 Google 的憑證：列出連線、取得 token
+summary: 部署在外部的項目取得企業的 LINE、Google，或員工個人 Google、LINE 的憑證：列出連線、取得 token
 ---
 
-部署在外部的項目可以透過這組 API，取得企業已在 AI 營運官連結的 LINE 官方帳號與 Google 帳號的憑證，或員工本人允許你使用的個人 Google 憑證，自己呼叫對方的 API；使用者不用在你的服務再輸入一次。
+部署在外部的項目可以透過這組 API，取得企業已在 AI 營運官連結的 LINE 官方帳號與 Google 帳號的憑證，或員工本人允許你使用的個人 Google、LINE 憑證，自己呼叫對方的 API；使用者不用在你的服務再輸入一次。
 
 > **目前狀態：測試環境與正式環境都已開放。** 項目須先在 AI 營運官宣告要用的連線，見〈[怎麼宣告連線](#怎麼宣告連線)〉。
 >
-> **上架：**宣告了 LINE 或 Google 連線的項目可照常申請上架，核准後在正式環境生效。測試機可以測 Google，不能測 LINE。平台之後可能增加企業授權的確認流程，屆時會再通知。
+> **上架：**宣告了 LINE 或 Google 連線的項目可照常申請上架，核准後在正式環境生效。測試機可以測 Google 與 LINE；LINE 取得的是測試員工自己連結的個人 LINE。平台之後可能增加企業授權的確認流程，屆時會再通知。
 
 適用對象是部署在外部的項目。部署在平台的項目不用這組 API，後端從 `X-Aip-Conn-*` 標頭取得連線，見[平台介面](platform-interface.html#連線)。
 
@@ -19,8 +19,8 @@ summary: 部署在外部的項目取得企業的 LINE、Google，或員工個人
 | 項目 | 說明 |
 |---|---|
 | 提供（企業帳號） | 企業連結的 Google 帳號、企業的 LINE 官方帳號 |
-| 提供（員工個人帳號） | 員工本人的 Google 帳號，須由員工先允許這個項目使用，見〈[員工個人 Google](#員工個人-google)〉 |
-| 不提供 | 員工個人的 LINE（LINE 只有企業帳號）；Google 的 refresh token；LINE 的 channel secret；其他連線方式 |
+| 提供（員工個人帳號） | 員工本人的 Google 帳號；員工本人的 LINE 官方帳號（15 分鐘短效 token）。都須由員工先允許這個項目使用，見〈[員工個人 Google](#員工個人-google)〉 |
+| 不提供 | Google 的 refresh token；LINE 的 Channel secret；其他連線方式 |
 | 範圍 | 只限項目已宣告的連線與 Google 權限，且企業已加入這個項目 |
 
 兩個前提都成立才會發出 token：
@@ -41,7 +41,7 @@ Google 可宣告與取得的權限範圍以[目前開放狀態](status.html#goog
 1. 新建項目時，在第 1 步「項目資訊」的表單填；已建立的項目，開啟項目，在項目資訊按「修改資訊／網址」（只有建立這個項目的帳號可以改，且只能改最新版次）。
 2. 找到表單區塊「外部服務連線（選填）」，只勾用得到的項目（對應見下表）。
 3. 儲存。有變更會產生新版次，要到第 3 步部署才會套用到測試機。
-4. 測試機部署後即可測 Google；LINE 在測試機無法測（表單選項下方寫著「測試機無法測 LINE，上架後才能取得」）。正式環境要申請上架，核准後才生效。
+4. 測試機部署後即可測 Google 與 LINE；LINE 用的是測試員工自己的 LINE 官方帳號（表單選項下方寫著「測試機只能用測試員工自己的 LINE 官方帳號測試；公司的 LINE 要上架後才能取得」）。正式環境要申請上架，核准後才生效。
 
 帳號由各公司與員工自己在平台連結，你不用設定。宣告不分企業或個人：勾選的 Google 權限，兩種帳號都適用。
 
@@ -89,8 +89,8 @@ Google 可宣告與取得的權限範圍以[目前開放狀態](status.html#goog
 | `staffid` | 全部 | 原樣帶回 SSO 收到的加密員工編號（附錄 G.2.2 的 `staffid`），不用解析 |
 | `ts` | 全部 | Unix 時間（秒），整數 |
 | `nonce` | 全部 | 每個請求不同的隨機字串，16–128 字元 |
-| `connector` | 取得 token | `google` 或 `line`；`account` 是 `personal` 時只能是 `google` |
-| `account` | 全部（選填） | 用哪一種帳號：`company`（企業帳號）或 `personal`（員工個人 Google）。不填就是 `company`；有這個欄位但是其他值（包括 `null`）回 400 `bad_request` |
+| `connector` | 取得 token | `google` 或 `line`；`account` 可為 `company` 或 `personal` |
+| `account` | 全部（選填） | 用哪一種帳號：`company`（企業帳號）或 `personal`（員工個人 Google 或 LINE）。不填就是 `company`；有這個欄位但是其他值（包括 `null`）回 400 `bad_request` |
 | `scopes` | 取得 token（選填，只用於 Google） | Google 權限的清單，例：`["spreadsheets"]`；須是項目宣告的子集，不填就是宣告的全部。可寫簡寫（`drive.file`）或完整網址。請明列這次要用的權限，理由見〈[明列 `scopes`](#明列-scopes)〉 |
 
 不認得的欄位會忽略。
@@ -131,9 +131,9 @@ X-Encrytext: <加密後的字串>
 ```
 
 - 只列項目已宣告的連線，依 `connector` 排序；沒有宣告就是空清單。
-- `connected` 為 `true` 表示現在可以取得 token。`false` 時 `reason` 說明原因，值同下方〈409 的 `reason`〉，另外 Google 權限平台不開放時是 `scope_not_allowed`。LINE 的 `true` 只代表企業設定過 LINE 官方帳號，平台不會每次向 LINE 確認 token 是否仍有效。
+- `connected` 為 `true` 表示現在可以取得 token。`false` 時 `reason` 說明原因，值同下方〈409 的 `reason`〉，另外 Google 權限平台不開放時是 `scope_not_allowed`。LINE 的 `true` 只代表企業設定過 LINE 官方帳號，平台不會每次向 LINE 確認 token 是否仍有效。`account: personal` 時，LINE 的 `true` 代表員工已連結並允許；員工還沒允許時是 `false`、`reason` 為 `consent_required`；個人連線失效時是 `false`、`reason` 為 `needs_setup`。
 - Google 的 `scopes` 是項目宣告的權限，以完整網址表示。LINE 連線可用時帶 `name`（LINE 官方帳號名稱）。
-- 加密內容帶 `"account": "personal"` 時，改列這位員工的個人 Google：只會有 `google` 一項（項目沒有宣告 Google 就是空清單），不可用時的 `reason` 見〈[個人帳號的 `reason`](#個人帳號的-reason)〉，員工可以自己處理的原因另帶 `setup_url`。判斷的是項目宣告的全部權限。
+- 加密內容帶 `"account": "personal"` 時，改列這位員工的個人連線：`google`、`line` 各一項（項目沒有宣告的就不列），不可用時的 `reason` 見〈[個人帳號的 `reason`](#個人帳號的-reason)〉，員工可以自己處理的原因另帶 `setup_url`。判斷的是項目宣告的全部權限。
 - 不含帳號 email、連線編號與任何憑證。
 
 ## 取得 token
@@ -176,18 +176,23 @@ LINE：
 {"access_token": "<LINE channel access token>", "expires_in": null}
 ```
 
-取得的是企業在平台設定的 LINE channel access token，**平台不另外給到期時間**（`expires_in` 是 `null`），發出後平台無法收回。只提供 token，不提供 channel secret。請妥善保存，並注意：
+同一支呼叫要能處理兩種 `expires_in`，不要假設它一定是數字或一定是 `null`：
+
+- 企業 LINE（`account` 省略或 `company`）：`"expires_in": null`。取得的是企業在平台設定的 LINE channel access token，**平台不另外給到期時間**，發出後平台無法收回（行為不變）。
+- 員工個人 LINE（`account: personal`）：`"expires_in"` 是數字，**不大於 900 秒**，平台每次換發新的；過期要重新呼叫這支 API 取得，不要長期保存。
+
+只提供 token，不提供 Channel secret。請妥善保存，並注意：
 
 - 只存在你的伺服器端，不傳到瀏覽器、手機 App 或前端程式，不轉給第三方。
 - 不寫進 log、錯誤回報、監控系統與截圖；除錯時只記有沒有取得，不記內容。
-- 企業可能隨時在 LINE 後台撤銷或重新發行 token，舊的就會失效。收到 LINE 回應授權錯誤（token 無效）時，重新呼叫這支 API 取得目前的 token；用不到就不要長期保存。
-- **重新取得後 LINE 仍然回應授權錯誤**，代表企業在 LINE 後台換過 token，但還沒更新到 AI 營運官。這時平台照樣回 200 與舊的 token，再取幾次都一樣：停止重試，在畫面提示「請企業管理者到 AI 營運官重新設定 LINE 官方帳號」。
+- 企業可能隨時在 LINE 後台撤銷或重新發行 token，舊的就會失效。收到 LINE 回應授權錯誤（token 無效）時，重新呼叫這支 API 取得目前的 token；用不到就不要長期保存。員工個人的 token 每次換發、最長 15 分鐘就失效，同樣是過期就重取。
+- **重新取得後 LINE 仍然回應授權錯誤**，代表企業在 LINE 後台換過 token，但還沒更新到 AI 營運官。這時平台照樣回 200 與舊的 token，再取幾次都一樣：停止重試，在畫面提示「請企業管理者到 AI 營運官重新設定 LINE 官方帳號」。這一條只適用企業 token；員工個人 LINE 失效時，平台回 409（見〈[個人帳號的 `reason`](#個人帳號的-reason)〉），請員工自己重新連結。
 
 每次成功取得 token，平台都留下紀錄（項目、企業、連線種類與權限範圍，不含 token；個人帳號另記是哪位員工）。
 
 ## 員工個人 Google
 
-要用員工本人的 Google（例如以員工自己的信箱寄信、寫進員工自己的行事曆）時，在加密內容加上 `"account": "personal"`。平台依 `staffid` 找到這位員工，員工本人允許過這個項目才會發出 token。LINE 沒有個人帳號，`connector` 是 `line` 時帶 `personal` 回 400 `bad_request`。
+要用員工本人的 Google（例如以員工自己的信箱寄信、寫進員工自己的行事曆）時，在加密內容加上 `"account": "personal"`。平台依 `staffid` 找到這位員工，員工本人允許過這個項目才會發出 token。`connector` 是 `line` 且帶 `personal` 時，員工要先在「我的連線」連結自己的 LINE 並允許這個項目；LINE 沒有權限範圍，帶 `scopes` 會被忽略。
 
 ```json
 {"staffid": "<SSO 收到的 staffid>", "connector": "google", "account": "personal", "scopes": ["gmail.send"], "ts": 1781000000, "nonce": "5c2e8b71d9f04a63b7e1c0a4f6d83b19"}
@@ -230,7 +235,7 @@ LINE：
 
 ### 取消與失效
 
-員工可以隨時在「我的連線」取消允許或解除 Google 連結。取消後，下一次請求就拿不到 token（409 `consent_required`）；**已經發出的 token 無法收回，最長約 1 小時後失效**。
+員工可以隨時在「我的連線」取消允許或解除 Google 連結。取消後，下一次請求就拿不到 token（409 `consent_required`）；**已經發出的 token 無法收回，最長約 1 小時後失效**。員工取消、解除或更換個人 LINE 後同理，已發出的 token 最長約 15 分鐘後失效。
 
 員工在企業的帳號被停用後，回 403 `forbidden`。
 
@@ -265,11 +270,12 @@ AI營運官/<項目名稱>/<檔案>
 | 對象 | 從測試入口進入的測試員工本人（見[上架流程](external-flow.html)步驟 5） | 已加入項目的企業；項目申請上架、核准後才生效 |
 | Google（企業帳號，`account` 不填或 `company`） | 以測試員工本人連結的 Google 帳號代替，不需要按允許；沒有連結就回 409 `no_connection` | 企業連結的 Google 帳號 |
 | Google（個人帳號，`account: personal`） | 測試員工本人的 Google 帳號，同樣要先連結並允許；沒有允許就回 409 `consent_required` 與 `setup_url` | 員工本人的 Google 帳號，須先允許 |
-| LINE | 不提供，回 409 `needs_setup`，`reason` 是 `not_available_in_test`；LINE 請用自己的測試頻道 | 企業的 LINE 官方帳號 |
+| LINE（企業，`account` 省略或 `company`） | 以測試員工本人連結的個人 LINE 代替，不需要按允許；沒有連結回 409，`error` 是 `needs_setup`、`reason` 是 `no_connection` | 企業的 LINE 官方帳號 |
+| LINE（個人，`account: personal`） | 測試員工本人的 LINE，要先連結並允許；沒有連結回 409，`error` 是 `needs_setup`、`reason` 是 `no_connection`；沒有允許回 409，`error` 是 `needs_setup`、`reason` 是 `consent_required`（附 `setup_url`） | 員工本人的 LINE，須先允許 |
 | 企業層連線 | 不提供；測試公司由各廠商共用，不會交出企業層的 token | 提供 |
-| 項目宣告 | 同樣要先宣告；測試機部署後即可測 Google | 同樣要先宣告；核准後才生效 |
+| 項目宣告 | 同樣要先宣告；測試機部署後即可測 Google 與 LINE | 同樣要先宣告；核准後才生效 |
 
-測試模式只服務該項目登記的測試員工；用測試公司裡其他員工的身分呼叫，回 403 `forbidden`。測試環境能驗證的是流程、欄位與錯誤處理；LINE 與企業層 Google 的實際取得只在正式環境（核准後）。
+測試模式只服務該項目登記的測試員工；用測試公司裡其他員工的身分呼叫，回 403 `forbidden`。測試環境能驗證的是流程、欄位與錯誤處理；企業層 Google 與企業層 LINE 的實際取得只在正式環境（核准後）。
 
 個人 Google 的整個流程（未允許、允許、取得、取消）在測試環境就能走完：在項目頁按「到測試機實測」進入你的服務，再用同一個瀏覽器開啟 `setup_url`，連結 Google 並按允許。部署後第一次進入會清除測試員工先前連結的帳號，所以要先進入、再連結；之後重複進入不會清除。經測試入口進入時，平台已同時讓測試員工登入測試環境的 AI 營運官；登入過期就再按一次「到測試機實測」。
 
@@ -282,7 +288,7 @@ AI營運官/<項目名稱>/<檔案>
 
 429 附 `Retry-After`（秒），照它等待再重試。短時間內驗證失敗太多次，平台也會暫時鎖定並回 429。列出連線不計入 token 的頻率。
 
-撤銷時效：企業退出項目、項目停用、宣告更改，或員工取消允許，下一次請求就會被擋；但已發出的 Google token 在到期前仍然有效（最長約 1 小時）。LINE token 發出後沒有到期時間。
+撤銷時效：企業退出項目、項目停用、宣告更改，或員工取消允許，下一次請求就會被擋；但已發出的 Google token 在到期前仍然有效（最長約 1 小時）。員工個人 LINE 的 token 最長約 15 分鐘後失效，已發出的無法收回；企業 LINE token 發出後沒有到期時間。
 
 ## 錯誤
 
@@ -290,7 +296,7 @@ AI營運官/<項目名稱>/<檔案>
 
 | HTTP | 代碼 | 說明 |
 |---|---|---|
-| 400 | `bad_request` | 標頭缺少或重複、`X-Pitem-Id` 格式不符、JSON 欄位缺少或型別錯誤、`connector` 不是 `google` 或 `line`、`account` 不是 `company` 或 `personal`、`line` 搭配 `personal`、`scopes` 不是非空的字串清單 |
+| 400 | `bad_request` | 標頭缺少或重複、`X-Pitem-Id` 格式不符、JSON 欄位缺少或型別錯誤、`connector` 不是 `google` 或 `line`、`account` 不是 `company` 或 `personal`、`scopes` 不是非空的字串清單 |
 | 401 | `bad_auth` | `X-Pitem-Id`、API 金鑰或加密有誤。常見原因：`pitem` 寫死，或測試與正式環境的值混用 |
 | 401 | `replay` | `ts` 超出時窗，或 `nonce` 已使用 |
 | 403 | `forbidden` | `staffid` 無效、企業未加入這個項目、項目已停用，或測試模式的身分不是該項目的測試員工；要求個人帳號時，員工的帳號已停用 |
@@ -301,7 +307,7 @@ AI營運官/<項目名稱>/<檔案>
 | 409 | `needs_setup` | 現在拿不到憑證，依 `reason` 處理（見下） |
 | 429 | `rate_limited` | 請求過於頻繁，依 `Retry-After` 等待 |
 | 500 | `internal` | 平台沒能寫入取得紀錄，因此沒有發出 token；稍後重試 |
-| 502 | `upstream_unavailable` | Google 故障、限流（5xx 或 429）、連線失敗，或回應內容損壞，沒有取得 token。稍後重試即可，不用請企業或員工重新連結 |
+| 502 | `upstream_unavailable` | Google 或 LINE 暫時連不上（故障、限流、逾時、連線失敗，或回應內容損壞），沒有取得 token。稍後重試即可，不用請企業或員工重新連結 |
 | 503 | `unavailable` | 平台暫時無法服務，稍後重試 |
 
 ### 409 的 `reason`
@@ -315,9 +321,10 @@ AI營運官/<項目名稱>/<檔案>
 | `assigned_inactive` | 為這個項目指定的 Google 連線已失效 | 企業重新連結或改指定 |
 | `scope_insufficient` | 連線已授權的範圍不涵蓋要求的權限 | 企業重新授權 |
 | `needs_setup` | 連線授權已失效，需要重新連結 | 企業重新連結 |
-| `not_available_in_test` | 測試環境不提供這個連線 | 改用自己的測試頻道 |
 
 收到企業帳號的 409 時，你的服務顯示「請企業管理者先到 AI 營運官設定連線」之類的訊息，不要反覆重試。
+
+企業 LINE 沒有連結時是 `no_connection`；`account: personal` 時，員工沒有連結個人 LINE 或沒有允許這個項目，是 `consent_required`。
 
 #### 個人帳號的 `reason`
 
@@ -331,7 +338,9 @@ AI營運官/<項目名稱>/<檔案>
 | `personal_unavailable` | 這位使用者以企業管理者身分登入，沒有個人帳號 | 否 | 改用員工帳號登入，或改用企業帳號（`company`） |
 | `personal_not_enabled` | 平台目前沒有開放個人帳號 | 否 | 稍後再試；持續發生時聯繫我方 |
 
-只有 409 才需要企業或員工處理；502、503 是暫時的問題，不要引導使用者重新連結。
+個人 LINE 同樣使用上表的 `reason`（LINE 沒有權限範圍，所以沒有 `scope_insufficient`）。員工個人 LINE 的 Channel secret 被重設或不正確時，是 `needs_setup`，**不會退回改用企業帳號**：你的服務顯示「請員工到 AI 營運官重新連結 LINE」，不要反覆重試。個人 LINE 的 409 一律請員工處理，不是「請企業管理者…」。
+
+只有 409 才需要企業或員工處理；502（`upstream_unavailable`，LINE 暫時連不上）、503（`unavailable`，平台暫時無法使用）是暫時的問題，稍後重試，不要引導使用者重新連結。
 
 ## 範例程式
 
@@ -379,7 +388,7 @@ class NeedsSetup(Exception):
     def __init__(self, reason, setup_url=None):
         super().__init__(reason)
         self.reason = reason
-        self.setup_url = setup_url  # 只有個人帳號的部分原因才有
+        self.setup_url = setup_url  # 只有個人帳號的部分原因才有（Google、LINE 都是）
 
 
 def list_connections(session, account: str = "company") -> list[dict]:
@@ -417,9 +426,18 @@ except NeedsSetup as e:
     print("請員工處理：", e.reason, e.setup_url)  # 有 setup_url 就在頁面放按鈕，用新分頁開啟
 
 try:
-    line_token = get_token(session, "line")["access_token"]  # 只放在伺服器端；不寫進 log
+    t = get_token(session, "line")  # 企業 LINE
+    line_token = t["access_token"]  # 只放在伺服器端；不寫進 log
+    # expires_in：企業 LINE 是 None（沒有到期時間）；員工個人 LINE（account="personal"）是不大於 900 的秒數，過期要重取
+    ttl = t["expires_in"]
 except NeedsSetup as e:
-    print("需要設定連線：", e.reason)
+    print("需要設定連線：", e.reason)  # 企業：請企業管理者設定
+
+try:
+    mine_line = get_token(session, "line", account="personal")  # 員工本人的 LINE；要先連結並允許
+    ttl = mine_line["expires_in"]  # 數字，不大於 900；到期前重取，不要長期保存
+except NeedsSetup as e:
+    print("請員工到 AI 營運官連結或重新連結 LINE：", e.reason, e.setup_url)
 ```
 
 遇到 429 時讀 `Retry-After` 等待後重試（重試也要重新加密）。

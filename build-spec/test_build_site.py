@@ -139,7 +139,7 @@ class BuildSite(unittest.TestCase):
         for name in ("ext-connections-api.html", "status.html", "external-flow.html", "ch15.html"):
             t = strip(self.read(name))
             self.assertRegex(t, r"宣告了 LINE 或 Google 連線的項目可照常申請上架，核准後[^。]{0,12}生效", name)
-            self.assertIn("測試機可以測 Google，不能測 LINE", t, name)
+            self.assertIn("測試機可以測 Google 與 LINE", t, name)
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         spec = os.path.join(root, "項目開發規格-承包商版.md")
         for p in glob.glob(os.path.join(root, "入門", "*.md")) + [spec]:
@@ -160,9 +160,9 @@ class BuildSite(unittest.TestCase):
                 self.assertNotIn(w, t, w)
         tc = strip(conns)
         for w in ("不提供", "怎麼宣告連線", "外部服務連線（選填）", "修改資訊／網址", "LINE 官方帳號",
-                  "測試機無法測 LINE，上架後才能取得", "雲端硬碟（只限本服務建立或開啟的檔案）", "寄送 Gmail", "行事曆活動",
+                  "測試機只能用測試員工自己的 LINE 官方帳號測試；公司的 LINE 要上架後才能取得", "雲端硬碟（只限本服務建立或開啟的檔案）", "寄送 Gmail", "行事曆活動",
                   "drive.file", "spreadsheets", "gmail.send", "calendar.events", "forms.body",
-                  "沒有到期時間", "不寫進 log", "not_available_in_test", "upstream_unavailable", "不用請企業或員工重新連結"):
+                  "沒有到期時間", "不寫進 log", "upstream_unavailable", "不用請企業或員工重新連結"):
             self.assertIn(w, tc, w)
         for page in ("status.html", "start.html", "external-flow.html", "capabilities-and-domains.html", "ch15.html"):
             t = strip(self.read(page))
@@ -182,7 +182,7 @@ class BuildSite(unittest.TestCase):
         html = article(self.read("ext-connections-api.html"))
         t = strip(html)
         for w in ("account", "company", "personal", "setup_url", "我的連線", "外部項目使用我的 Google", "不會互相代替",
-                  "最長約 1 小時", "可能比 token 實際的剩餘時間短", "LINE 只有企業帳號"):
+                  "最長約 1 小時", "可能比 token 實際的剩餘時間短"):
             self.assertIn(w, t, w)
         want = {"consent_required": "是", "scope_insufficient": "是", "needs_setup": "是",
                 "personal_unavailable": "否", "personal_not_enabled": "否"}
@@ -228,6 +228,25 @@ class BuildSite(unittest.TestCase):
             u = strip(article(self.read(p)))
             self.assertIn("在上架平台的項目頁查看", u, p)
             self.assertNotIn("取得金鑰那一步", u, p)
+
+    def test_line_two_layer(self):
+        """v3.8.11：LINE 連線標頭與員工個人 LINE 已開放。五處說法要一致：平台介面（帳號選擇、409／502、約 15 分鐘失效）、
+        連線 API（expires_in 兩種型別、personal 不再 400、測試機可測 LINE、不退回企業帳號）、本機、狀態頁、入門。
+        舊說法（LINE 只有企業帳號、尚未上線、測試機不能測 LINE、not_available_in_test）留著，開發商會照舊文少處理一種 expires_in。"""
+        pi = strip(article(self.read("platform-interface.html")))
+        for w in ("Google 與 LINE 連線標頭已開放", "15 分鐘短效 token", "LINE 連線已失效，請重新連結", "請先連結 LINE",
+                  "服務暫時無法使用", "最長約 15 分鐘後失效", "不會改用企業帳號"):
+            self.assertIn(w, pi, w)
+        cc = strip(article(self.read("ext-connections-api.html")))
+        for w in ("不大於 900 秒", "不要假設它一定是數字或一定是 null", "員工個人 LINE", "我的連線",
+                  "測試員工本人連結的個人 LINE", "請員工到 AI 營運官重新連結 LINE", "consent_required", "no_connection"):
+            self.assertIn(w, cc, w)
+        for w in ("LINE 只有企業帳號", "LINE 沒有個人帳號", "line 搭配 personal", "not_available_in_test", "不能測 LINE", "無法測 LINE"):
+            self.assertNotIn(w, cc, w)
+        for name in ("status.html", "start.html", "first-item.html", "package-fields.html", "local-dev.html", "external-flow.html", "ch15.html"):
+            t = strip(self.read(name))
+            for w in ("LINE 連線標頭準備中", "conn: line 準備中", "尚未上線", "不能測 LINE", "LINE 在測試機無法測"):
+                self.assertNotIn(w, t, f"{name}：{w}")
 
     def test_platform_file_storage(self):
         """v3.8.10：部署在平台的項目開放檔案存放。數字抄自平台程式（單檔 50 MiB、暫存 3 天／512／200 MiB、長存 1 GiB、
@@ -601,13 +620,13 @@ class BuildSite(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(DOCS, "範例", "drive_folders")))
 
     def test_google_conn_header_open(self):
-        """v3.6.0：Google 連線標頭已開放、LINE 維持準備中。提到「連線標頭」又標「準備中」的句子只能是講 LINE。"""
+        """v3.6.0：Google 連線標頭已開放；v3.8.11 起 LINE 也已開放，不得再有「連線標頭準備中」的句子。"""
         pi = strip(self.read("platform-interface.html"))
         for w in ["請先連結 Google", "Google 帳號連線有多個，請先在設定選擇要使用的帳號", "此項目未宣告 Google 權限",
                   "此項目要求的 Google 權限不開放", "google_scopes 整包", "不會送到你的後端", "不用列在 network.allow"]:
             self.assertIn(w, pi, w)
         st = strip(self.read("status.html"))
-        self.assertIn("Google 連線標頭已開放", st)
+        self.assertIn("Google 與 LINE 連線標頭已開放", st)
         self.assertIn("驗證過的是 gdrive", st)
         self.assertNotIn("連線標頭屬準備中", st)
         for p in sorted(glob.glob(os.path.join(DOCS, "入門", "*.md"))):   # 入門各頁；歷次版本說明與修訂對照是歷史紀錄，不查
@@ -616,8 +635,7 @@ class BuildSite(unittest.TestCase):
             t = strip(self.read(name))
             for sent in re.split(r"[。\n]", t):
                 if "準備中" in sent and re.search(r"連線標頭|連線宣告|X-Aip-Conn", sent):
-                    self.assertIn("line", sent.lower(), f"{name}：{sent[:60]}")
-                    self.assertNotIn("Google 連線標頭準備中", sent, name)
+                    self.fail(f"{name}：連線標頭已全數開放，不應再標準備中：{sent[:60]}")
 
     def test_scan_report_presentation(self):
         """v3.6.2：開發商照掃描報告修封包；報告多出的一列、訊息原文、測試未通過的格式要與平台畫面一致，否則會以為平台能力建議是退件原因。"""
