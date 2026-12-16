@@ -133,14 +133,21 @@ class BuildSite(unittest.TestCase):
                 for pat in stale:
                     self.assertIsNone(re.search(pat, line), f"{os.path.basename(p)}:{n} 舊說法 {pat}：{line.strip()[:60]}")
 
-    def test_declared_connections_pending_approval_note(self):
-        """宣告了 LINE 或 Google 連線的項目，正式版目前暫不核准上架：連線 API 頁、開放狀態頁、上架流程、第十五章說法一致；
-        不寫原因細節，只說平台正在完善企業授權的告知與確認流程；也不得再寫「企業啟用項目即同意」。"""
+    def test_declared_connections_can_apply_for_listing(self):
+        """v3.8.3：宣告了 LINE 或 Google 連線的項目可照常申請上架、核准後生效，四頁說法一致。
+        留著「暫不核准」會讓開發商以為不能送審；寫「即同意」或已有同意機制則與平台現況不符。"""
         for name in ("ext-connections-api.html", "status.html", "external-flow.html", "ch15.html"):
             t = strip(self.read(name))
-            self.assertIn("暫不核准上架", t, name)
-        self.assertIn("告知與確認流程", strip(self.read("ext-connections-api.html")))
-        self.assertNotIn("即同意", strip(self.read("ext-connections-api.html")))
+            self.assertRegex(t, r"宣告了 LINE 或 Google 連線的項目可照常申請上架，核准後[^。]{0,12}生效", name)
+            self.assertIn("測試機可以測 Google，不能測 LINE", t, name)
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = os.path.join(root, "項目開發規格-承包商版.md")
+        for p in glob.glob(os.path.join(root, "入門", "*.md")) + [spec]:
+            for n, line in enumerate(open(p, encoding="utf-8"), 1):
+                if p == spec and line.startswith(">"):   # 承包商版的 `>` 是歷次版本說明；入門的 `>` 是現行提示，要查
+                    continue
+                for w in ("暫不核准", "開放時會再通知", "正在完善企業授權", "即同意", "即視為同意"):
+                    self.assertNotIn(w, line, f"{os.path.basename(p)}:{n}")
 
     def test_ext_api_pages(self):
         """部署在外部的檔案 API、連線 API：狀態標示（測試與正式環境都已開放）、只提供企業帳號、宣告步驟與畫面用字、LINE token 處理；
