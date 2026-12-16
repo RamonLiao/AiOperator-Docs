@@ -80,7 +80,7 @@ Google 可宣告與取得的權限範圍以[目前開放狀態](status.html#goog
 | `X-Pitem-Id` | SSO 傳入的 `pitem`（字串），與用量回報的 `pitemid` 是同一個值。測試與正式環境的值可能不同，每次登入從 payload 讀取，不能寫死（見[附錄 G.2.2](appendix-g.html#g-2-2)） |
 | `X-Encrytext` | 下表的 JSON，以該項目的 API 金鑰加密後的字串 |
 
-加密方式與[用量回報](appendix-g.html#g-4-2)相同：AES-GCM，金鑰是 SHA-256(API 金鑰)，IV 隨機 12 位元組，輸出 `Base64(IV + 密文 + Tag)`，Tag 16 位元組，沒有附加驗證資料（AAD）。Base64 用標準字母表、含結尾 `=`、不含換行。API 金鑰是[取得金鑰](external-flow.html)那一步的那一把，測試與正式環境各一把。每個標頭只能出現一次，重複或缺少回 400 `bad_request`；`X-Pitem-Id` 須是 1 到 10 位的數字字串、不以 0 開頭，格式不符也回 400 `bad_request`。這個驗證方式與[檔案 API](ext-files-api.html)相同。
+加密方式與[用量回報](appendix-g.html#g-4-2)相同：AES-GCM，金鑰是 SHA-256(API 金鑰)，IV 隨機 12 位元組，輸出 `Base64(IV + 密文 + Tag)`，Tag 16 位元組，沒有附加驗證資料（AAD）。Base64 用標準字母表、含結尾 `=`、不含換行。API 金鑰在上架平台的項目頁查看（見[部署在外部上架流程](external-flow.html)），測試與正式環境各一把。每個標頭只能出現一次，重複或缺少回 400 `bad_request`；`X-Pitem-Id` 須是 1 到 10 位的數字字串、不以 0 開頭，格式不符也回 400 `bad_request`。這個驗證方式與[檔案 API](ext-files-api.html)相同。
 
 ### 加密內容的欄位
 

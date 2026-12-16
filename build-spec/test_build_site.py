@@ -217,6 +217,18 @@ class BuildSite(unittest.TestCase):
         for w in ("重新取得後 LINE 仍然回應授權錯誤", "停止重試", "重新設定 LINE 官方帳號", "只代表企業設定過 LINE 官方帳號", "已經上架的項目也適用"):
             self.assertIn(w, t, w)
 
+    def test_ext_two_env_keys(self):
+        """v3.8.9：已上架的外部項目，測試、正式兩組金鑰並列在第 4 步。舊文寫「正式金鑰也在取得金鑰那一步」，
+        開發商會去第 2 步找不到正式金鑰；舊步驟名「取得金鑰」也與畫面不符。"""
+        t = strip(article(self.read("external-flow.html")))
+        for w in ("兩個環境的 API 金鑰", "第 2 步「測試環境金鑰」", "已上架的項目在第 4 步也可以", "兩把就會不同"):
+            self.assertIn(w, t, w)
+        self.assertNotIn("第 2 步「取得金鑰」", t)
+        for p in ("ext-files-api.html", "ext-connections-api.html"):
+            u = strip(article(self.read(p)))
+            self.assertIn("在上架平台的項目頁查看", u, p)
+            self.assertNotIn("取得金鑰那一步", u, p)
+
     def test_index_start_card_first(self):
         """帶著點子的人先看到「從這裡開始」：入口卡要排在分流卡（platform-flow）之前。"""
         s = article(self.read("index.html"))  # 只看內文：側欄導覽本來就有這些連結，會讓測試空轉
