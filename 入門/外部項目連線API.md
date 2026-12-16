@@ -54,6 +54,7 @@ Google 可宣告與取得的權限範圍以[目前開放狀態](status.html#goog
 | Google：行事曆活動 | `google` | `calendar.events` | `https://www.googleapis.com/auth/calendar.events` |
 | Google：表單 | `google` | `forms.body` | `https://www.googleapis.com/auth/forms.body` |
 
+- 會在使用者的雲端硬碟建立檔案的服務，要勾「雲端硬碟」，並照〈[Google 檔案的存放位置](#google-檔案的存放位置)〉放進指定資料夾。
 - 勾了 Google 底下任一項，就是宣告了 `google`，宣告的權限是勾選的那幾項。取得 token 時 `scopes` 填簡寫或完整網址都可以，須是勾選項目的子集；不填就是勾選的全部。
 - 沒勾的連線，呼叫取得 token 回 403 `not_declared`；Google 權限沒勾，回 403 `scope_not_declared`。
 - 這裡只宣告「你的服務要用什麼」；實際拿不拿得到 token，還要看企業是否加入項目、是否已連結帳號，個人帳號還要看員工是否允許（見〈409 的 `reason`〉）。
@@ -232,6 +233,30 @@ LINE：
 
 員工在企業的帳號被停用後，回 403 `forbidden`。
 
+## Google 檔案的存放位置
+
+你的服務用這組憑證在 Google 雲端硬碟**建立**檔案時（試算表、文件、表單、上傳的檔案都算），要放在這個位置，不能散放在「我的雲端硬碟」最外層：
+
+```
+AI營運官/<項目名稱>/<檔案>
+```
+
+| 部分 | 說明 |
+|---|---|
+| `AI營運官` | 最上層資料夾，固定這個名稱，中間沒有空格。已經有就用現有的，沒有才建立 |
+| `<項目名稱>` | 項目的顯示名稱，與使用者在 AI 營運官看到的相同，例：`報價助手` |
+| `<檔案>` | 由你命名；需要時可以在項目資料夾底下再分資料夾 |
+
+- 企業帳號與員工個人帳號都適用，資料夾建在該憑證所屬帳號的雲端硬碟。
+- **要宣告「雲端硬碟」（`drive.file`）。**建立資料夾、把檔案放進資料夾都需要它；只宣告「試算表」或「表單」時，建立的檔案只會留在最外層。
+- 只讀寫你自己建立的試算表或表單時，`drive.file` 就夠用，不用再宣告「試算表」或「表單」。要讀寫使用者原有的試算表才需要 `spreadsheets`。
+- 只能讀寫自己項目資料夾內的檔案，不能讀取、移動或刪除 `AI營運官` 底下其他項目的資料夾。
+- 不在雲端硬碟建立檔案的用途（寄信、行事曆、讀寫使用者指定的現有試算表）不受這條規則影響，也不用為此宣告 `drive.file`。
+
+平台只提供憑證，不會代你建立資料夾或搬移檔案，位置由你的程式負責。審核時會查看實際建立的檔案位置，不符合會退回（15.6）。程式寫法見〈[把檔案放進項目資料夾](#把檔案放進項目資料夾)〉。
+
+已宣告其他 Google 權限的項目要加上 `drive.file` 時：先改宣告；企業或員工原本的 Google 授權沒有涵蓋「雲端硬碟」時，要重新連結並勾選（409 `scope_insufficient`）；員工個人帳號還要重新按一次允許（見〈[明列 `scopes`](#明列-scopes)〉）。
+
 ## 測試環境與正式環境的差異
 
 | | 測試環境（測試模式） | 正式環境 |
@@ -397,3 +422,61 @@ except NeedsSetup as e:
 ```
 
 遇到 429 時讀 `Retry-After` 等待後重試（重試也要重新加密）。
+
+### 把檔案放進項目資料夾
+
+位置規則見〈[Google 檔案的存放位置](#google-檔案的存放位置)〉。先找資料夾，找不到才建立，不要每次都新建：
+
+```python
+DRIVE = "https://www.googleapis.com/drive/v3/files"
+FOLDER = "application/vnd.google-apps.folder"
+SHEET = "application/vnd.google-apps.spreadsheet"
+
+
+def _drive(method: str, token: str, url: str = DRIVE, **kw) -> dict:
+    r = requests.request(method, url, headers={"Authorization": f"Bearer {token}"}, timeout=30, **kw)
+    r.raise_for_status()
+    return r.json()
+
+
+def ensure_folder(token: str, name: str, parent: str = "") -> str:
+    """回資料夾 id：同名的取最早建立的，沒有才建立。"""
+    safe = name.replace("\\", "\\\\").replace("'", "\\'")
+    q = f"name = '{safe}' and mimeType = '{FOLDER}' and trashed = false and 'me' in owners"
+    if parent:
+        q += f" and '{parent}' in parents"
+    found = _drive("GET", token, params={"q": q, "orderBy": "createdTime", "pageSize": 1, "fields": "files(id)"})["files"]
+    if found:
+        return found[0]["id"]
+    meta = {"name": name, "mimeType": FOLDER}
+    if parent:
+        meta["parents"] = [parent]
+    return _drive("POST", token, params={"fields": "id"}, json=meta)["id"]
+
+
+def item_folder(token: str, item_name: str) -> str:
+    """AI營運官/<項目名稱> 的資料夾 id。"""
+    return ensure_folder(token, item_name, ensure_folder(token, "AI營運官"))
+
+
+def create_sheet(token: str, item_name: str, title: str) -> dict:
+    """直接在項目資料夾裡建立試算表，回 id 與網址。"""
+    body = {"name": title, "mimeType": SHEET, "parents": [item_folder(token, item_name)]}
+    return _drive("POST", token, params={"fields": "id,webViewLink"}, json=body)
+
+
+def move_to_item_folder(token: str, item_name: str, file_id: str) -> None:
+    """已經建在別處的檔案（例如用 Forms API 建立的表單）搬進項目資料夾。"""
+    url, folder = f"{DRIVE}/{file_id}", item_folder(token, item_name)
+    old = _drive("GET", token, url, params={"fields": "parents"}).get("parents", [])
+    if old != [folder]:
+        others = ",".join(p for p in old if p != folder)
+        _drive("PATCH", token, url, params={"addParents": folder, "removeParents": others, "fields": "id"}, json={})
+
+
+# 用法
+g = get_token(session, "google", ["drive.file"], account="personal")
+print(create_sheet(g["access_token"], "報價助手", "2026-12 報價紀錄")["webViewLink"])
+```
+
+檔案建好後，用回傳的 `id` 呼叫 Google 試算表 API 寫入內容，同一個 token 就可以。

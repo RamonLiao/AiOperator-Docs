@@ -199,6 +199,17 @@ class BuildSite(unittest.TestCase):
                 for w in ("不提供員工個人帳號", "不含員工個人帳號", "只提供企業帳號"):
                     self.assertNotIn(w, line, f"{os.path.basename(p)}:{n}")
 
+    def test_ext_google_folder_rule(self):
+        """v3.8.7：外部項目建立的 Google 檔案要放在 AI營運官/<項目名稱>/。平台擋不住，只靠文件與審核：
+        規則頁、實測步驟、退回原因、檢查清單少一處，開發商就會做錯或審核沒有依據。沒寫 drive.file，照做的人會卡在沒有權限。"""
+        page = strip(article(self.read("ext-connections-api.html")))
+        for w in ("Google 檔案的存放位置", "AI營運官/<項目名稱>/<檔案>", "要宣告「雲端硬碟」（drive.file）",
+                  "不能讀取、移動或刪除", "把檔案放進項目資料夾"):
+            self.assertIn(w, page, w)
+        self.assertIn("AI營運官/<項目名稱>/", strip(article(self.read("external-flow.html"))))
+        self.assertIn("AI營運官/<項目名稱>/", strip(article(self.read("status.html"))))
+        self.assertEqual(strip(article(self.read("ch15.html"))).count("AI營運官/<項目名稱>/"), 3)  # 15.2、15.6、15.7
+
     def test_index_start_card_first(self):
         """帶著點子的人先看到「從這裡開始」：入口卡要排在分流卡（platform-flow）之前。"""
         s = article(self.read("index.html"))  # 只看內文：側欄導覽本來就有這些連結，會讓測試空轉
