@@ -150,7 +150,7 @@ class BuildSite(unittest.TestCase):
                     self.assertNotIn(w, line, f"{os.path.basename(p)}:{n}")
 
     def test_ext_api_pages(self):
-        """部署在外部的檔案 API、連線 API：狀態標示（測試與正式環境都已開放）、只提供企業帳號、宣告步驟與畫面用字、LINE token 處理；
+        """部署在外部的檔案 API、連線 API：狀態標示（測試與正式環境都已開放）、宣告步驟與畫面用字、LINE token 處理；
         內部名稱由 test_no_internal_names 的本機清單檢查；舊的「只有兩個介面」「不能使用連線」說法不能回來。"""
         files, conns = article(self.read("ext-files-api.html")), article(self.read("ext-connections-api.html"))
         for page in (files, conns):
@@ -159,10 +159,10 @@ class BuildSite(unittest.TestCase):
             for w in ("只在測試環境開放", "正式環境尚未開放", "另行公告", "另行通知"):
                 self.assertNotIn(w, t, w)
         tc = strip(conns)
-        for w in ("不提供", "員工個人帳號", "怎麼宣告連線", "外部服務連線（選填）", "修改資訊／網址", "LINE 官方帳號",
+        for w in ("不提供", "怎麼宣告連線", "外部服務連線（選填）", "修改資訊／網址", "LINE 官方帳號",
                   "測試機無法測 LINE，上架後才能取得", "雲端硬碟（只限本服務建立或開啟的檔案）", "寄送 Gmail", "行事曆活動",
                   "drive.file", "spreadsheets", "gmail.send", "calendar.events", "forms.body",
-                  "沒有到期時間", "不寫進 log", "not_available_in_test", "upstream_unavailable", "不用請企業重新連結"):
+                  "沒有到期時間", "不寫進 log", "not_available_in_test", "upstream_unavailable", "不用請企業或員工重新連結"):
             self.assertIn(w, tc, w)
         for page in ("status.html", "start.html", "external-flow.html", "capabilities-and-domains.html", "ch15.html"):
             t = strip(self.read(page))
@@ -175,6 +175,29 @@ class BuildSite(unittest.TestCase):
             for w in ("只有兩個介面", "只有這兩個介面", "雙方唯一的資料交換", "只能部署在平台"):
                 self.assertNotIn(w, t, f"{name}：{w}")
         self.assertNotIn("部署在外部的項目不能使用平台上的連線", strip(self.read("status.html")))
+
+    def test_ext_connections_personal(self):
+        """v3.8.6：連線 API 可取員工個人 Google。開發商照頁面寫程式：少一種 reason、或看不出哪些帶 setup_url，
+        就會把「請員工允許」做成「請企業管理者設定」；舊說法留著會讓人以為不能用。"""
+        html = article(self.read("ext-connections-api.html"))
+        t = strip(html)
+        for w in ("account", "company", "personal", "setup_url", "我的連線", "外部項目使用我的 Google", "不會互相代替",
+                  "最長約 1 小時", "可能比 token 實際的剩餘時間短", "LINE 只有企業帳號"):
+            self.assertIn(w, t, w)
+        want = {"consent_required": "是", "scope_insufficient": "是", "needs_setup": "是",
+                "personal_unavailable": "否", "personal_not_enabled": "否"}
+        part = html[html.index("五種"):]
+        rows = re.findall(r"<tr>(.*?)</tr>", part[:part.index("</table>")], flags=re.S)[1:]
+        got = {strip(c[0]).strip(): strip(c[2]).strip() for c in (re.findall(r"<td[^>]*>(.*?)</td>", x, flags=re.S) for x in rows)}
+        self.assertEqual(got, want)
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        spec = os.path.join(root, "項目開發規格-承包商版.md")
+        for p in glob.glob(os.path.join(root, "入門", "*.md")) + [spec]:
+            for n, line in enumerate(open(p, encoding="utf-8"), 1):
+                if p == spec and line.startswith(">"):
+                    continue
+                for w in ("不提供員工個人帳號", "不含員工個人帳號", "只提供企業帳號"):
+                    self.assertNotIn(w, line, f"{os.path.basename(p)}:{n}")
 
     def test_index_start_card_first(self):
         """帶著點子的人先看到「從這裡開始」：入口卡要排在分流卡（platform-flow）之前。"""

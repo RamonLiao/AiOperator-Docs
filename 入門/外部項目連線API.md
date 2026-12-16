@@ -3,10 +3,10 @@ title: 連線 API（部署在外部）
 slug: ext-connections-api
 group: 部署在外部
 order: 3
-summary: 部署在外部的項目取得企業在平台連結的 LINE、Google 憑證：列出連線、取得 token
+summary: 部署在外部的項目取得企業的 LINE、Google，或員工個人 Google 的憑證：列出連線、取得 token
 ---
 
-部署在外部的項目可以透過這組 API，取得企業已在 AI 營運官連結的 LINE 官方帳號與 Google 帳號的憑證，自己呼叫對方的 API；使用者不用在你的服務再輸入一次。
+部署在外部的項目可以透過這組 API，取得企業已在 AI 營運官連結的 LINE 官方帳號與 Google 帳號的憑證，或員工本人允許你使用的個人 Google 憑證，自己呼叫對方的 API；使用者不用在你的服務再輸入一次。
 
 > **目前狀態：測試環境與正式環境都已開放。** 項目須先在 AI 營運官宣告要用的連線，見〈[怎麼宣告連線](#怎麼宣告連線)〉。
 >
@@ -18,8 +18,9 @@ summary: 部署在外部的項目取得企業在平台連結的 LINE、Google �
 
 | 項目 | 說明 |
 |---|---|
-| 提供 | 企業帳號的連線：企業連結的 Google 帳號、企業的 LINE 官方帳號 |
-| 不提供 | 員工個人帳號的連線；Google 的 refresh token；LINE 的 channel secret；其他連線方式 |
+| 提供（企業帳號） | 企業連結的 Google 帳號、企業的 LINE 官方帳號 |
+| 提供（員工個人帳號） | 員工本人的 Google 帳號，須由員工先允許這個項目使用，見〈[員工個人 Google](#員工個人-google)〉 |
+| 不提供 | 員工個人的 LINE（LINE 只有企業帳號）；Google 的 refresh token；LINE 的 channel secret；其他連線方式 |
 | 範圍 | 只限項目已宣告的連線與 Google 權限，且企業已加入這個項目 |
 
 兩個前提都成立才會發出 token：
@@ -27,7 +28,9 @@ summary: 部署在外部的項目取得企業在平台連結的 LINE、Google �
 1. **項目已宣告。** 項目須先宣告要用哪些連線：LINE，以及 Google 與它的權限範圍。未宣告的連線回 403 `not_declared`。宣告方式見下方〈怎麼宣告連線〉。
 2. **企業已加入這個項目。** 企業沒有加入，回 403 `forbidden`。
 
-平台每次請求都重新檢查加入狀態、項目是否停用與宣告內容，不快取。
+取得員工個人 Google 另有第三個前提：員工本人已允許這個項目使用。
+
+平台每次請求都重新檢查加入狀態、項目是否停用、宣告內容與員工的允許，不快取。
 
 Google 可宣告與取得的權限範圍以[目前開放狀態](status.html#google-連線)的 `google_scopes` 為準；屬於 Google 受限範圍的權限（例如 `gmail.readonly`）不提供，回 403 `scope_not_allowed`。
 
@@ -40,7 +43,7 @@ Google 可宣告與取得的權限範圍以[目前開放狀態](status.html#goog
 3. 儲存。有變更會產生新版次，要到第 3 步部署才會套用到測試機。
 4. 測試機部署後即可測 Google；LINE 在測試機無法測（表單選項下方寫著「測試機無法測 LINE，上架後才能取得」）。正式環境要申請上架，核准後才生效。
 
-帳號由各公司自己在平台連結，你不用設定。
+帳號由各公司與員工自己在平台連結，你不用設定。宣告不分企業或個人：勾選的 Google 權限，兩種帳號都適用。
 
 | 表單選項 | 宣告的連線 | API 的 `scopes` 簡寫 | 完整網址（`list` 回傳的格式） |
 |---|---|---|---|
@@ -53,8 +56,7 @@ Google 可宣告與取得的權限範圍以[目前開放狀態](status.html#goog
 
 - 勾了 Google 底下任一項，就是宣告了 `google`，宣告的權限是勾選的那幾項。取得 token 時 `scopes` 填簡寫或完整網址都可以，須是勾選項目的子集；不填就是勾選的全部。
 - 沒勾的連線，呼叫取得 token 回 403 `not_declared`；Google 權限沒勾，回 403 `scope_not_declared`。
-- 這裡只宣告「你的服務要用什麼」；實際拿不拿得到 token，還要看企業是否加入項目、是否已連結帳號（見〈409 的 `reason`〉）。
-- 目前不提供員工個人帳號。
+- 這裡只宣告「你的服務要用什麼」；實際拿不拿得到 token，還要看企業是否加入項目、是否已連結帳號，個人帳號還要看員工是否允許（見〈409 的 `reason`〉）。
 
 ## 網址與功能
 
@@ -86,8 +88,9 @@ Google 可宣告與取得的權限範圍以[目前開放狀態](status.html#goog
 | `staffid` | 全部 | 原樣帶回 SSO 收到的加密員工編號（附錄 G.2.2 的 `staffid`），不用解析 |
 | `ts` | 全部 | Unix 時間（秒），整數 |
 | `nonce` | 全部 | 每個請求不同的隨機字串，16–128 字元 |
-| `connector` | 取得 token | `google` 或 `line` |
-| `scopes` | 取得 token（選填，只用於 Google） | Google 權限的清單，例：`["spreadsheets"]`；須是項目宣告的子集，不填就是宣告的全部。可寫簡寫（`drive.file`）或完整網址 |
+| `connector` | 取得 token | `google` 或 `line`；`account` 是 `personal` 時只能是 `google` |
+| `account` | 全部（選填） | 用哪一種帳號：`company`（企業帳號）或 `personal`（員工個人 Google）。不填就是 `company`；有這個欄位但是其他值（包括 `null`）回 400 `bad_request` |
+| `scopes` | 取得 token（選填，只用於 Google） | Google 權限的清單，例：`["spreadsheets"]`；須是項目宣告的子集，不填就是宣告的全部。可寫簡寫（`drive.file`）或完整網址。請明列這次要用的權限，理由見〈[明列 `scopes`](#明列-scopes)〉 |
 
 不認得的欄位會忽略。
 
@@ -129,6 +132,7 @@ X-Encrytext: <加密後的字串>
 - 只列項目已宣告的連線，依 `connector` 排序；沒有宣告就是空清單。
 - `connected` 為 `true` 表示現在可以取得 token。`false` 時 `reason` 說明原因，值同下方〈409 的 `reason`〉，另外 Google 權限平台不開放時是 `scope_not_allowed`。
 - Google 的 `scopes` 是項目宣告的權限，以完整網址表示。LINE 連線可用時帶 `name`（LINE 官方帳號名稱）。
+- 加密內容帶 `"account": "personal"` 時，改列這位員工的個人 Google：只會有 `google` 一項（項目沒有宣告 Google 就是空清單），不可用時的 `reason` 見〈[個人帳號的 `reason`](#個人帳號的-reason)〉，員工可以自己處理的原因另帶 `setup_url`。判斷的是項目宣告的全部權限。
 - 不含帳號 email、連線編號與任何憑證。
 
 ## 取得 token
@@ -153,10 +157,12 @@ Google：
 }
 ```
 
-- 是短效 access token，`expires_in` 是剩餘秒數；過期再取。平台可能在短時間內回同一個還沒過期的 token。不提供 refresh token。
+- 是短效 access token，不提供 refresh token。`expires_in` 是可以放心使用的秒數，到期再取即可。
+- `expires_in` 可能比 token 實際的剩餘時間短，也可能很小（例如 39）：平台會在約 5 分鐘內重用同一個 token，這時回的是重用期的剩餘秒數。這是正常情況，不代表 token 有問題；不要用固定的 3600 秒代替，也不要因為數字小就連續重取。
 - `scope` 是這個 token 的權限，以空格分隔、完整網址。
 - `scopes` 須是項目宣告的子集（否則 403 `scope_not_declared`），且是平台開放的權限（否則 403 `scope_not_allowed`）；這兩項在呼叫 Google 之前檢查。
 - 企業連結的 Google 授權範圍不涵蓋要求的權限，回 409 `needs_setup`，`reason` 是 `scope_insufficient`。
+- 以上企業與個人帳號都適用；個人帳號的取得方式見〈[員工個人 Google](#員工個人-google)〉。
 - 企業有多個 Google 帳號時，用平台為這個項目指定的那個；沒有指定而剛好只有一個可用帳號就用它；沒有指定又有兩個以上，回 409 `needs_setup`，`reason` 是 `multiple_corporation_unassigned`。
 
 LINE：
@@ -175,19 +181,71 @@ LINE：
 - 不寫進 log、錯誤回報、監控系統與截圖；除錯時只記有沒有取得，不記內容。
 - 企業可能隨時在 LINE 後台撤銷或重新發行 token，舊的就會失效。收到 LINE 回應授權錯誤（token 無效）時，重新呼叫這支 API 取得目前的 token；用不到就不要長期保存。
 
-每次成功取得 token，平台都留下紀錄（項目、企業、連線種類與權限範圍，不含 token）。
+每次成功取得 token，平台都留下紀錄（項目、企業、連線種類與權限範圍，不含 token；個人帳號另記是哪位員工）。
+
+## 員工個人 Google
+
+要用員工本人的 Google（例如以員工自己的信箱寄信、寫進員工自己的行事曆）時，在加密內容加上 `"account": "personal"`。平台依 `staffid` 找到這位員工，員工本人允許過這個項目才會發出 token。LINE 沒有個人帳號，`connector` 是 `line` 時帶 `personal` 回 400 `bad_request`。
+
+```json
+{"staffid": "<SSO 收到的 staffid>", "connector": "google", "account": "personal", "scopes": ["gmail.send"], "ts": 1781000000, "nonce": "5c2e8b71d9f04a63b7e1c0a4f6d83b19"}
+```
+
+成功的回應與企業帳號相同。企業與個人兩種帳號不會互相代替：個人拿不到時不會改給企業的 token，反過來也不會。要用哪一種由你指定。
+
+### 員工怎麼允許
+
+```
+你的後端取 token（account: personal）
+      │ 409 needs_setup，reason=consent_required，附 setup_url
+      ▼
+你的頁面顯示按鈕 ──► 另開 setup_url（AI 營運官的「我的連線」）
+      │                 1. 還沒連結過個人 Google：先連結，並勾選全部權限
+      │                 2. 在「外部項目使用我的 Google」對這個項目按「允許」
+      ▼
+員工回到你的頁面重試 ──► 200，取得 token
+```
+
+收到的 409：
+
+```json
+{
+  "error": "needs_setup",
+  "reason": "consent_required",
+  "setup_url": "https://aipserver.tw66.com.tw/#/connections?item=10"
+}
+```
+
+- `setup_url` 直接用回應裡的值，不要自己組，也不要寫死；測試與正式環境的網址不同。它不含員工的身分，也不能代替員工按允許。
+- 用新分頁開啟，不要放進 iframe：在 iframe 裡不能按允許。
+- 員工還沒登入 AI 營運官時，頁面會請員工先從 AI 營運官登入；10 分鐘內在同一個瀏覽器登入，會自動回到這一頁。
+- 員工允許一次，之後進入你的服務就能直接取得，不會再看到授權畫面。下列情況須重新允許，在那之前回 `consent_required`：員工解除 Google 連結後再連結（包括換成另一個帳號）、項目更換供應商、企業退出項目後再加入、要求了員工沒有允許過的權限。
+- 沒有允許之前，不論員工有沒有連結 Google，都回同一個 `consent_required`。
+
+### 明列 `scopes`
+
+不填 `scopes` 等於要求項目宣告的全部權限。之後你在項目新增一項 Google 權限，已經允許過的員工還沒同意新權限，不填 `scopes` 的請求會立刻變成 409 `consent_required`；只列舊權限的請求不受影響。個人帳號的請求請明列這次要用的權限。
+
+### 取消與失效
+
+員工可以隨時在「我的連線」取消允許或解除 Google 連結。取消後，下一次請求就拿不到 token（409 `consent_required`）；**已經發出的 token 無法收回，最長約 1 小時後失效**。
+
+員工在企業的帳號被停用後，回 403 `forbidden`。
 
 ## 測試環境與正式環境的差異
 
 | | 測試環境（測試模式） | 正式環境 |
 |---|---|---|
 | 對象 | 從測試入口進入的測試員工本人（見[上架流程](external-flow.html)步驟 5） | 已加入項目的企業；項目申請上架、核准後才生效 |
-| Google | 測試員工本人連結的 Google 帳號；沒有就回 409 `no_connection` | 企業連結的 Google 帳號 |
+| Google（企業帳號，`account` 不填或 `company`） | 以測試員工本人連結的 Google 帳號代替，不需要按允許；沒有連結就回 409 `no_connection` | 企業連結的 Google 帳號 |
+| Google（個人帳號，`account: personal`） | 測試員工本人的 Google 帳號，同樣要先連結並允許；沒有允許就回 409 `consent_required` 與 `setup_url` | 員工本人的 Google 帳號，須先允許 |
 | LINE | 不提供，回 409 `needs_setup`，`reason` 是 `not_available_in_test`；LINE 請用自己的測試頻道 | 企業的 LINE 官方帳號 |
 | 企業層連線 | 不提供；測試公司由各廠商共用，不會交出企業層的 token | 提供 |
 | 項目宣告 | 同樣要先宣告；測試機部署後即可測 Google | 同樣要先宣告；核准後才生效 |
 
 測試模式只服務該項目登記的測試員工；用測試公司裡其他員工的身分呼叫，回 403 `forbidden`。測試環境能驗證的是流程、欄位與錯誤處理；LINE 與企業層 Google 的實際取得只在正式環境（核准後）。
+
+個人 Google 的整個流程（未允許、允許、取得、取消）在測試環境就能走完：在項目頁按「到測試機實測」進入你的服務，再用同一個瀏覽器開啟 `setup_url`，連結 Google 並按允許。部署後第一次進入會清除測試員工先前連結的帳號，所以要先進入、再連結；之後重複進入不會清除。經測試入口進入時，平台已同時讓測試員工登入測試環境的 AI 營運官；登入過期就再按一次「到測試機實測」。
 
 ## 上限
 
@@ -198,18 +256,18 @@ LINE：
 
 429 附 `Retry-After`（秒），照它等待再重試。短時間內驗證失敗太多次，平台也會暫時鎖定並回 429。列出連線不計入 token 的頻率。
 
-撤銷時效：企業退出項目、項目停用或宣告更改，下一次請求就會被擋；但已發出的 Google token 在到期前仍然有效，平台也可能在 5 分鐘內重用快取的 token。LINE token 發出後沒有到期時間。
+撤銷時效：企業退出項目、項目停用、宣告更改，或員工取消允許，下一次請求就會被擋；但已發出的 Google token 在到期前仍然有效（最長約 1 小時）。LINE token 發出後沒有到期時間。
 
 ## 錯誤
 
-錯誤的內容是 `{"error": "<代碼>"}`；409 另帶 `"reason"`。
+錯誤的內容是 `{"error": "<代碼>"}`；409 另帶 `"reason"`，個人帳號的部分原因再帶 `"setup_url"`。
 
 | HTTP | 代碼 | 說明 |
 |---|---|---|
-| 400 | `bad_request` | 標頭缺少或重複、`X-Pitem-Id` 格式不符、JSON 欄位缺少或型別錯誤、`connector` 不是 `google` 或 `line`、`scopes` 不是非空的字串清單 |
+| 400 | `bad_request` | 標頭缺少或重複、`X-Pitem-Id` 格式不符、JSON 欄位缺少或型別錯誤、`connector` 不是 `google` 或 `line`、`account` 不是 `company` 或 `personal`、`line` 搭配 `personal`、`scopes` 不是非空的字串清單 |
 | 401 | `bad_auth` | `X-Pitem-Id`、API 金鑰或加密有誤。常見原因：`pitem` 寫死，或測試與正式環境的值混用 |
 | 401 | `replay` | `ts` 超出時窗，或 `nonce` 已使用 |
-| 403 | `forbidden` | `staffid` 無效、企業未加入這個項目、項目已停用，或測試模式的身分不是該項目的測試員工 |
+| 403 | `forbidden` | `staffid` 無效、企業未加入這個項目、項目已停用，或測試模式的身分不是該項目的測試員工；要求個人帳號時，員工的帳號已停用 |
 | 403 | `not_declared` | 項目沒有宣告這個連線 |
 | 403 | `scope_not_declared` | 要求的 Google 權限不在項目宣告內 |
 | 403 | `scope_not_allowed` | 要求的 Google 權限平台不開放 |
@@ -217,10 +275,12 @@ LINE：
 | 409 | `needs_setup` | 現在拿不到憑證，依 `reason` 處理（見下） |
 | 429 | `rate_limited` | 請求過於頻繁，依 `Retry-After` 等待 |
 | 500 | `internal` | 平台沒能寫入取得紀錄，因此沒有發出 token；稍後重試 |
-| 502 | `upstream_unavailable` | Google 故障、限流（5xx 或 429）、連線失敗，或回應內容損壞，沒有取得 token。稍後重試即可，不用請企業重新連結 |
+| 502 | `upstream_unavailable` | Google 故障、限流（5xx 或 429）、連線失敗，或回應內容損壞，沒有取得 token。稍後重試即可，不用請企業或員工重新連結 |
 | 503 | `unavailable` | 平台暫時無法服務，稍後重試 |
 
 ### 409 的 `reason`
+
+企業帳號（`account` 不填或 `company`）：
 
 | `reason` | 意思 | 誰處理 |
 |---|---|---|
@@ -231,7 +291,21 @@ LINE：
 | `needs_setup` | 連線授權已失效，需要重新連結 | 企業重新連結 |
 | `not_available_in_test` | 測試環境不提供這個連線 | 改用自己的測試頻道 |
 
-只有 409 `needs_setup` 才需要企業處理；502、503 是暫時的問題，不要引導使用者重新連結。收到 409 時，你的服務顯示「請企業管理者先到 AI 營運官設定連線」之類的訊息，不要反覆重試。
+收到企業帳號的 409 時，你的服務顯示「請企業管理者先到 AI 營運官設定連線」之類的訊息，不要反覆重試。
+
+#### 個人帳號的 `reason`
+
+`account` 是 `personal` 時，`error` 同樣是 `needs_setup`，`reason` 是下列五種：
+
+| `reason` | 意思 | 帶 `setup_url` | 怎麼處理 |
+|---|---|---|---|
+| `consent_required` | 員工還沒允許這個項目、已取消、沒有連結個人 Google，或先前的允許已不適用（見〈[員工怎麼允許](#員工怎麼允許)〉） | 是 | 請員工開啟 `setup_url`，連結並允許 |
+| `scope_insufficient` | 員工已允許，但連結 Google 時沒有勾選這次要用的權限 | 是 | 請員工開啟 `setup_url`，重新連結並勾選全部權限 |
+| `needs_setup` | 員工已允許，但 Google 授權已失效 | 是 | 請員工開啟 `setup_url`，重新連結 |
+| `personal_unavailable` | 這位使用者以企業管理者身分登入，沒有個人帳號 | 否 | 改用員工帳號登入，或改用企業帳號（`company`） |
+| `personal_not_enabled` | 平台目前沒有開放個人帳號 | 否 | 稍後再試；持續發生時聯繫我方 |
+
+只有 409 才需要企業或員工處理；502、503 是暫時的問題，不要引導使用者重新連結。
 
 ## 範例程式
 
@@ -276,24 +350,26 @@ def ext_post(path: str, session: dict, fields: dict):
 
 ```python
 class NeedsSetup(Exception):
-    def __init__(self, reason):
+    def __init__(self, reason, setup_url=None):
         super().__init__(reason)
         self.reason = reason
+        self.setup_url = setup_url  # 只有個人帳號的部分原因才有
 
 
-def list_connections(session) -> list[dict]:
-    r = ext_post("/v1/ext/connections/list", session, {})
+def list_connections(session, account: str = "company") -> list[dict]:
+    r = ext_post("/v1/ext/connections/list", session, {"account": account})
     r.raise_for_status()
     return r.json()["connections"]
 
 
-def get_token(session, connector: str, scopes: list[str] | None = None) -> dict:
-    fields = {"connector": connector}
+def get_token(session, connector: str, scopes: list[str] | None = None, account: str = "company") -> dict:
+    fields = {"connector": connector, "account": account}
     if scopes is not None:
         fields["scopes"] = scopes
     r = ext_post("/v1/ext/connections/token", session, fields)
     if r.status_code == 409:
-        raise NeedsSetup(r.json().get("reason"))  # 請企業管理者先到 AI 營運官設定連線
+        body = r.json()
+        raise NeedsSetup(body.get("reason"), body.get("setup_url"))  # 企業帳號：請企業管理者設定；個人帳號：請員工開啟 setup_url
     r.raise_for_status()
     return r.json()  # 不要把整個回應寫進 log
 
@@ -308,6 +384,11 @@ try:
     headers = {"Authorization": f"Bearer {g['access_token']}"}  # 自己呼叫 Google API，過期（expires_in 秒後）再取
 except NeedsSetup as e:
     print("需要設定連線：", e.reason)
+
+try:
+    mine = get_token(session, "google", ["gmail.send"], account="personal")  # 員工本人的 Google；明列這次要用的權限
+except NeedsSetup as e:
+    print("請員工處理：", e.reason, e.setup_url)  # 有 setup_url 就在頁面放按鈕，用新分頁開啟
 
 try:
     line_token = get_token(session, "line")["access_token"]  # 只放在伺服器端；不寫進 log
