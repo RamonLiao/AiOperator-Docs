@@ -255,6 +255,15 @@ class BuildSite(unittest.TestCase):
             # 文件 repo 內有舊版 kit 的流程，不能叫 AI 整包下載
             self.assertNotIn("AiOperator-Docs", p)
 
+    def test_test_quota_marked_not_enabled(self):
+        """測試額度平台還沒實作：寫成現行規則，開發商會以為超量會被擋。啟用時連同頁面一起改這條。"""
+        flow = self.read("platform-flow.html")
+        for name in ["每人每月額度", "單次執行上限", "執行頻率"]:
+            rows = [r for r in re.findall(r"<tr.*?</tr>", flow, flags=re.S) if name in r]
+            self.assertEqual(len(rows), 1, name)
+            self.assertIn("尚未啟用", strip(rows[0]), name)
+        self.assertRegex(strip(self.read("status.html")), r"測試額度[^|]*規劃中，尚未啟用")
+
     def test_onboarding_no_stale_preview_claims(self):
         # 開發新手包 v0.1 已提供本機預覽、要求 Node 22：入門不得再寫本機預覽準備中或 Node.js 20
         for p in sorted(glob.glob(os.path.join(self.site, "*.html"))):
