@@ -210,6 +210,13 @@ class BuildSite(unittest.TestCase):
         self.assertIn("AI營運官/<項目名稱>/", strip(article(self.read("status.html"))))
         self.assertEqual(strip(article(self.read("ch15.html"))).count("AI營運官/<項目名稱>/"), 3)  # 15.2、15.6、15.7
 
+    def test_ext_line_token_rejected(self):
+        """v3.8.8：企業在 LINE 後台換過 token 時，平台仍回 200 與舊 token。頁面沒寫清楚，開發商會照 200 一直重取；
+        已上架的項目適不適用存放位置沒寫，審核時會各說各話。"""
+        t = strip(article(self.read("ext-connections-api.html")))
+        for w in ("重新取得後 LINE 仍然回應授權錯誤", "停止重試", "重新設定 LINE 官方帳號", "只代表企業設定過 LINE 官方帳號", "已經上架的項目也適用"):
+            self.assertIn(w, t, w)
+
     def test_index_start_card_first(self):
         """帶著點子的人先看到「從這裡開始」：入口卡要排在分流卡（platform-flow）之前。"""
         s = article(self.read("index.html"))  # 只看內文：側欄導覽本來就有這些連結，會讓測試空轉
