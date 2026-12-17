@@ -230,16 +230,61 @@ class BuildSite(unittest.TestCase):
             self.assertNotIn("取得金鑰那一步", u, p)
 
     def test_pick_section(self):
-        """v3.8.12：〈本機開發〉有 npm run pick 說明。指令格式、`--` 不能省、15 種能力、錯誤訊息要與示範封包 1.1.0 實際輸出一致；
-        少了其中之一，廠商會照 README 的單行例子漏掉 `--`，或不知道錯誤訊息怎麼處理。示範封包只寫「由我方窗口提供」，不放下載網址。"""
+        """v3.8.12／v3.8.13：〈本機開發〉有 npm run pick 說明。指令格式、`--` 不能省、15 種能力、錯誤訊息要與新手包 shell-v0.3.0 實際輸出一致；
+        少了其中之一，廠商會照 README 的單行例子漏掉 `--`，或不知道錯誤訊息怎麼處理。
+        v3.8.13：示範項目 platform_demo 直接在公開的新手包裡，取得方式是 git clone，不再寫「由我方窗口提供」，也不提 aiop-full-demo。"""
         t = strip(article(self.read("local-dev.html")))
-        for w in ("從示範封包挑能力", "npm run pick -- --list", "npm run pick -- my_item --with kv,files", "由我方窗口提供",
+        for w in ("從示範封包挑能力", "npm run pick -- --list", "npm run pick -- my_item --with kv,files", "git clone https://github.com/RamonLiao/AiOperator-Starter.git",
                   "`--` 不能省", "多給了參數", "沒有這些能力", "不合規則", "項目代號不能是 platform_demo", "請用 --with 指定要保留的能力",
-                  "已存在", "找不到示範資料夾", "CHANGELOG.md"):
+                  "已存在", "找不到示範資料夾", "CHANGELOG.md", "shell-v0.3.0", "npm run new -- <代號>"):
             self.assertIn(w.replace("`", ""), t, w)
         for cap in ("kv", "files", "fetch", "llm", "ocr", "places", "search", "calendar", "drive", "forms", "gmail", "sheets", "line", "tdx", "states"):
             self.assertIn(cap, t, cap)
-        self.assertNotIn("https://github.com/RamonLiao/aiop-full-demo", t)
+        for w in ("由我方窗口提供", "aiop-full-demo", "重新解壓"):
+            self.assertNotIn(w, t, w)
+
+    def test_pick_pack_warning(self):
+        """v3.8.13：npm run pack 發現示範內容會印「警告:」但照樣產出 zip；文件要說清楚是警告、不擋，否則廠商會以為被擋下或完全不知道要改。"""
+        t = strip(article(self.read("local-dev.html")))
+        sec = t[t.index("從示範封包挑能力"):]
+        self.assertRegex(sec, r"npm run pack[^。]*警告:[^。]*照樣產出 zip")
+        i = sec.index("警告:")
+        for w in ("名稱", "簡介", "痛點", "廠商", "聯絡方式", "截圖"):
+            self.assertIn(w, sec[i - 80: i + 80], w)
+
+    def test_first_item_points_to_pick(self):
+        """v3.8.13：〈做出第一個服務項目〉的開工提示要給 pick 指令，並連到〈本機開發〉的 pick 段（連結的錨點要真的存在）。"""
+        s = self.read("first-item.html")
+        self.assertIn("npm run pick -- my_item --with kv,files", strip(s))
+        m = re.search(r'href="local-dev\.html#([^"]+)"[^>]*>從示範封包挑能力</a>', s)
+        self.assertTrue(m, "缺少連到〈本機開發〉pick 段的連結")
+        self.assertIn(f'id="{m.group(1)}"', self.read("local-dev.html"))
+
+    def test_downloads_mentions_platform_demo_pick(self):
+        """v3.8.13：下載頁的新手包說明提到 platform_demo 與 npm run pick，讀者才知道示範項目在新手包裡。"""
+        t = strip(self.read("downloads.html"))
+        self.assertIn("platform_demo", t)
+        self.assertIn("npm run pick", t)
+
+    def test_quickstart_unchanged_since_3812(self):
+        """v3.8.13：〈快速上手〉的提示詞是給 AI 開發工具貼的，不隨本版動；與 v3.8.12 的 commit 逐位元組相同。"""
+        base = "ecef679337f0dddf334b063babefe0b5df71ca7e"
+        repo = os.path.dirname(HERE)
+        try:
+            r = subprocess.run(["/usr/bin/git", "-C", repo, "show", f"{base}:入門/快速上手.md"], capture_output=True,
+                               stdin=subprocess.DEVNULL, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            self.skipTest("無法執行 git")
+        if r.returncode != 0:
+            self.skipTest("本機沒有基底 commit")
+        with open(os.path.join(repo, "入門", "快速上手.md"), "rb") as f:
+            self.assertEqual(f.read(), r.stdout)
+
+    def test_daily_note_vitest_limits(self):
+        """v3.8.13：daily_note 的前端測試限制並行與逾時（與新手包 platform_demo 一致）；少了，多項目同時跑時測試容易逾時。"""
+        cfg = open(os.path.join(DOCS, "範例", "daily_note", "frontend", "vitest.config.ts"), encoding="utf-8").read()
+        for w in ("minWorkers: 1,", "maxWorkers: 2,", "testTimeout: 30_000,"):
+            self.assertIn(w, cfg, w)
 
     def test_line_two_layer(self):
         """v3.8.11：LINE 連線標頭與員工個人 LINE 已開放。五處說法要一致：平台介面（帳號選擇、409／502、約 15 分鐘失效）、

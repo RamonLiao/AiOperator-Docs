@@ -403,6 +403,7 @@ def main(out=OUT):
     dl_body = (f'<h1 class="title">下載</h1><p class="lede">開發新手包、範例項目與規格文件的離線版（PDF／Word），與網站內容同源。</p>'
                f'<h2 id="starter">開發新手包</h2>'
                f'<p>部署在平台的服務項目請用開發新手包 <a href="{starter}">AiOperator-Starter</a> 開工：內含範例項目、本機預覽（沙箱 iframe 與內容安全限制與平台相同）、測試與打包工具，以及給 AI 開發工具讀的 <code>AGENTS.md</code>。用法見<a href="quickstart-ai.html">快速上手</a>。</p>'
+               f'<p>新手包的 <code>platform_demo/</code> 把平台的 15 種能力各做成一個例子；要用平台能力、Google、LINE 或外部服務，clone 之後執行 <code>npm run pick -- &lt;代號&gt; --with &lt;能力,能力&gt;</code> 挑出需要的能力，指令見<a href="local-dev.html#從示範封包挑能力npm-run-pick">本機開發</a>。</p>'
                f'<pre><code>git clone {starter}.git</code></pre>'
                f'<h2 id="files">檔案</h2><div class="table-wrap"><table><thead><tr><th>檔案</th><th>大小</th></tr></thead><tbody>{dl_rows}</tbody></table></div>')
 
