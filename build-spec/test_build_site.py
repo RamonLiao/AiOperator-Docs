@@ -229,6 +229,18 @@ class BuildSite(unittest.TestCase):
             self.assertIn("在上架平台的項目頁查看", u, p)
             self.assertNotIn("取得金鑰那一步", u, p)
 
+    def test_pick_section(self):
+        """v3.8.12：〈本機開發〉有 npm run pick 說明。指令格式、`--` 不能省、15 種能力、錯誤訊息要與示範封包 1.1.0 實際輸出一致；
+        少了其中之一，廠商會照 README 的單行例子漏掉 `--`，或不知道錯誤訊息怎麼處理。示範封包只寫「由我方窗口提供」，不放下載網址。"""
+        t = strip(article(self.read("local-dev.html")))
+        for w in ("從示範封包挑能力", "npm run pick -- --list", "npm run pick -- my_item --with kv,files", "由我方窗口提供",
+                  "`--` 不能省", "多給了參數", "沒有這些能力", "不合規則", "項目代號不能是 platform_demo", "請用 --with 指定要保留的能力",
+                  "已存在", "找不到示範資料夾", "CHANGELOG.md"):
+            self.assertIn(w.replace("`", ""), t, w)
+        for cap in ("kv", "files", "fetch", "llm", "ocr", "places", "search", "calendar", "drive", "forms", "gmail", "sheets", "line", "tdx", "states"):
+            self.assertIn(cap, t, cap)
+        self.assertNotIn("https://github.com/RamonLiao/aiop-full-demo", t)
+
     def test_line_two_layer(self):
         """v3.8.11：LINE 連線標頭與員工個人 LINE 已開放。五處說法要一致：平台介面（帳號選擇、409／502、約 15 分鐘失效）、
         連線 API（expires_in 兩種型別、personal 不再 400、測試機可測 LINE、不退回企業帳號）、本機、狀態頁、入門。
