@@ -255,7 +255,8 @@ class BuildSite(unittest.TestCase):
             self.assertIn(w, sec, w)
         for w in ("同測試機", "同正式機當前值", "填寫新值"):
             self.assertIn(w, t, w)
-        for w in ("與測試相同", "沒有只改單一值的入口", "環境變數都不能再改"):
+        self.assertIn("要在已上架版本的項目頁修改", sec)   # 「我的項目」只開到最新版，沒寫會找不到正式環境的修改處
+        for w in ("與測試相同", "沒有只改單一值的入口", "環境變數都不能再改", "正式環境接收功能還在開發"):
             self.assertNotIn(w, t, w)
         for page in ("platform-flow.html", "platform-interface.html"):
             m = re.search(r'href="(?:platform-flow\.html)?#([^"]+)"[^>]*>已部署後修改環境變數</a>', article(self.read(page)))
