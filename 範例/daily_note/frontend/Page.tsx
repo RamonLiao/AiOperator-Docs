@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { getNote, saveNote, summarize } from './api'
 
 function today(): string {
@@ -25,6 +25,9 @@ export default function Page({
   const [summary, setSummary] = useState('')
   const [summaryError, setSummaryError] = useState('')
   const [loadError, setLoadError] = useState('')
+  // 各日期能不能整理：undefined＝還在讀、false＝確定沒有已儲存的記事
+  const [hasNote, setHasNote] = useState<Record<string, boolean>>({})
+  const reasonId = useId()
   const triggerBtn = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
 
@@ -32,8 +35,18 @@ export default function Page({
   useEffect(() => {
     let alive = true
     getNote(day)
-      .then((t) => alive && t && setText((cur) => cur || t))
-      .catch(() => alive && setLoadError('讀不到先前儲存的內容，仍可直接輸入。'))
+      .then((t) => {
+        if (!alive) return
+        // 讀回前已儲存成功的話維持可整理，不讓較舊的結果蓋掉
+        setHasNote((cur) => ({ ...cur, [day]: cur[day] || !!t }))
+        if (t) setText((cur) => cur || t)
+      })
+      .catch(() => {
+        if (!alive) return
+        // 讀不到＝不知道有沒有記事：不停用（否則只能覆寫舊內容才按得到），由後端檢查
+        setHasNote((cur) => ({ ...cur, [day]: true }))
+        setLoadError('讀不到先前儲存的內容，仍可直接輸入。')
+      })
     return () => {
       alive = false
     }
@@ -58,6 +71,7 @@ export default function Page({
     setSaving(true)
     try {
       await saveNote(day, text)
+      setHasNote((cur) => ({ ...cur, [day]: true }))
       setSaved(true)
     } catch (e) {
       setSaveError(message(e))
@@ -111,14 +125,23 @@ export default function Page({
 
       <section className="space-y-3 rounded-lg bg-muted p-4">
         <h2 className="text-lg font-semibold text-primary">步驟二　整理成摘要</h2>
-        <button
-          ref={triggerBtn}
-          className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"
-          disabled={locked || busy}
-          onClick={onSummarize}
-        >
-          整理摘要（會扣點）
-        </button>
+        {/* 送出前就知道做不了的先停用並說明原因，不要讓使用者先確認扣點 */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            ref={triggerBtn}
+            className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"
+            disabled={locked || busy || !hasNote[day]}
+            aria-describedby={hasNote[day] === false ? reasonId : undefined}
+            onClick={onSummarize}
+          >
+            整理摘要（會扣點）
+          </button>
+          {hasNote[day] === false && (
+            <p id={reasonId} className="text-sm text-muted-foreground">
+              這一天還沒有儲存的記事，先儲存再整理
+            </p>
+          )}
+        </div>
         {busy && (
           <p role="status" aria-label="整理中" className="flex items-center gap-2 text-sm text-muted-foreground">
             <svg

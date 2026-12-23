@@ -269,6 +269,8 @@ class BuildSite(unittest.TestCase):
         rows = [strip(r) for r in re.findall(r"<tr[^>]*>.*?</tr>", s, flags=re.S)]
         self.assertTrue([r for r in rows if r.split()[:2] == ["428", "charge_declined"]], "閘道錯誤表缺 428 charge_declined")
         self.assertIn("項目不要顯示點數", strip(self.read("page-ui.html")))
+        # 明知做不了還讓使用者按，會先確認扣點才被告知做不了
+        self.assertIn("送出前就知道做不了的，先停用按鈕並說明原因，不要讓使用者先確認扣點", strip(self.read("page-ui.html")))
         local = strip(self.read("local-dev.html"))
         for w in ["確認框", "金額用 US$", "charge_declined"]:
             self.assertIn(w, local, w)
