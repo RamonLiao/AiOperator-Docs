@@ -305,6 +305,38 @@ class BuildSite(unittest.TestCase):
         # 502 的閘道錯誤列也要涵蓋這個情形，開發商才查得到原因
         self.assertTrue([r for r in rows if "服務暫時無法使用" in r and "回應被拒收" in r and "回轉址" in r])
 
+    def test_paid_fixed_fee(self):
+        """v3.8.16：paid 端點的固定費用是 points 或 est_usd 二選一。沒寫清楚，開發商會兩個都填而上傳被擋，
+        或想收固定點數卻填美元、實扣跟著匯率跑。匯率、倍率與平台參數不寫進公開文件。"""
+        def section(page, hid):
+            return strip(re.search(rf'<h2 id="{hid}">.*?(?=<h2\b|<div class="pager">)', article(self.read(page)), flags=re.S).group(0))
+        sec = section("platform-interface.html", "扣點")
+        for w in ["points: 5", "直接扣 5 點", "est_usd: 0.1", "依平台匯率換算", "二選一", "兩個都填或都沒填", "100000", "最多 3 位小數",
+                  "只有 paid 端點可以填", "只在後端回 2xx 時收", "扣點結果請看餘額", "下次會再問", "轉址到 paid 端點"]:
+            self.assertIn(w, sec, w)
+        # 查無結果要怎麼不收費：少了這段，開發商回 2xx 加「查無結果」，使用者照樣被收固定費用
+        for w in ["沒有成功完成時不扣項目費；如有使用平台的 AI、搜尋等能力，已使用的費用仍會計算", "回非 2xx 就不收固定費用",
+                  "查無結果不收費", "沒有符合條件的對象，未扣點", "用過平台能力時，不能寫「未扣點」", "審核人員看得到每個付費端點會扣多少"]:
+            self.assertIn(w, sec, w)
+        rows = [[strip(c).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", r, flags=re.S)]
+                for r in re.findall(r"<tr[^>]*>.*?</tr>", article(self.read("package-fields.html")), flags=re.S)]
+        fields = {c[0]: " ".join(c) for c in rows if c}
+        for w in ["二選一", "100000", "最多 3 位小數", "只有 paid 端點可以填"]:
+            self.assertIn(w, fields.get("endpoints[].points", ""), w)
+        self.assertIn("二選一", fields.get("endpoints[].est_usd", ""))
+        for page in ("first-item.html", "local-dev.html"):
+            self.assertIn("points", strip(self.read(page)), page)
+        self.assertIn("不從本機餘額扣", strip(self.read("local-dev.html")))
+        # 舊說法（paid 只能填 est_usd）與平台內部的換算參數
+        old = ["須附 est_usd", "並填 est_usd", "paid 時須附", "依 est_usd 扣點", "POINTS_"]
+        for p in sorted(glob.glob(os.path.join(self.site, "*.html"))):
+            if os.path.basename(p) == "changelog.html":
+                continue
+            text = strip(open(p, encoding="utf-8").read())
+            self.assertEqual([w for w in old if w in text], [], os.path.basename(p))
+        for page in ("platform-interface.html", "package-fields.html", "first-item.html", "local-dev.html"):
+            self.assertNotIn("倍率", strip(self.read(page)), page)
+
     def test_env_change_section(self):
         """v3.8.14：部署後可以直接換環境變數。舊說明（換一個值也要上傳新版本、「與測試相同」勾選框）若留著，廠商會照舊流程多跑一次審核；
         沒寫失敗會改回舊值、健康檢查不驗金鑰，廠商會以為套用成功就代表金鑰正確。按鈕與狀態文字要和上架平台畫面一致。"""
