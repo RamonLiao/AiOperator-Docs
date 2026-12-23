@@ -88,9 +88,9 @@ HOW = {
     "tool_failed": ("結果", TOOL),
     "tool_not_allowed_here": ("403", FIX + "：要確認的工具只能在 `POST`、`kind: write` 的端點呼叫"),
     "tools_disabled": ("403", GATE),
-    "tools_not_declared": ("403", "在 `manifest.yaml` 宣告 `platform_tools`，出新版並通過審核"),
+    "tools_not_declared": ("403", "版本完全沒宣告 `platform_tools`：在 `manifest.yaml` 宣告，出新版並通過審核"),
     "unavailable": ("503", "開單時：稍後再試。帶 `confirm_id` 時：每 3 秒用同一個編號重查"),
-    "unknown_tool": ("404", "清單裡沒有這個工具（沒宣告、公司沒開通）：先看 `GET /v1/tools`"),
+    "unknown_tool": ("404", "清單裡沒有這個工具（公司沒開通，或工具不屬於宣告的代號）：先看 `GET /v1/tools`"),
     "uploads_busy": ("結果", LATER),
 }
 

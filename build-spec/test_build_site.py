@@ -1002,6 +1002,31 @@ class BuildSite(unittest.TestCase):
         for status, done in (("done", True), ("partial", False), ("unknown", False)):
             self.assertIs(ns["outcome"](200, {"ok": True, "summary": {"status": status, "text": "x"}}, False)["done"], done)
 
+    def test_platform_tools_review_round2(self):
+        """分批停下後再按若從第 1 批重來會重複寫入；附檔案的兌換會扣點，掉回應不能變成未處理的例外。"""
+        t = strip(self._tools_html())
+        for w in ("完成到第", "從名單移除", "停用再存", "保留約 45 分鐘", "不要默默刪掉", "版本完全沒宣告 platform_tools 回 403 tools_not_declared",
+                  "工具不屬於宣告的代號", "以有沒有 data 判斷，不要看 error.code", "上一筆結果不明，請先查看有沒有完成"):
+            self.assertIn(w, t, w)
+        for w in ("async def remember", "超過 10 分鐘的也刪掉"):
+            self.assertNotIn(w, t, w)
+        files = re.search(r"async def call_with_files.*?(?=^```)", self._tools_md(), flags=re.S | re.M).group(0)
+        for w in ("timeout=135", "(httpx.HTTPError, ValueError)", "return None"):
+            self.assertIn(w, files, w)
+        code = self._tools_block("form", "backend/router.py")
+        keep = [n for n in ast.parse(code).body
+                if (isinstance(n, ast.FunctionDef) and n.name in ("why", "outcome"))
+                or (isinstance(n, ast.Assign) and n.targets[0].id in ("NOT_OPEN", "UNSURE_LINE", "UNSURE", "NOT_RUN", "LABELS"))]
+        ns = {}
+        exec(compile(ast.Module(body=keep, type_ignores=[]), "router", "exec"), ns)
+        summary = lambda s: (200, {"ok": True, "summary": {"status": s, "text": "x"}})
+        for got, lost, unsure in ((summary("done"), False, False), (summary("partial"), False, True),
+                                  (summary("unknown"), False, True), (summary("none"), False, False),
+                                  ((409, {"error": "declined"}), False, False), ((403, {"error": "tools_disabled"}), True, True),
+                                  ((403, {"error": "tools_disabled"}), False, False), ((410, {"error": "confirm_expired"}), False, True),
+                                  ((200, {"ok": False, "error": {"code": "result_unknown"}}), False, True)):
+            self.assertIs(ns["outcome"](*got, lost)["unsure"], unsure, (got, lost))
+
     def test_platform_tools_limits_and_timeouts(self):
         """上限、時限、截斷規則寫錯，開發商會把讀取放在撐不到的端點、或以為被截掉的內容已完整寫入。"""
         t = strip(self._tools_html())
