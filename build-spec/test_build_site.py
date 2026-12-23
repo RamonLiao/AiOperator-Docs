@@ -1,10 +1,11 @@
 """documents 站（kit 退場後）：分流首頁、修訂紀錄、入門頁、下載頁、kit 內容已移除、無死連結、附錄 G 內容與錨點不變。"""
-import glob, hashlib, html, json, os, re, shutil, subprocess, sys, tempfile, time, unittest
+import ast, glob, hashlib, html, json, os, re, shutil, subprocess, sys, tempfile, time, unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DOCS = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 import build_site  # noqa: E402
+import platform_tools_table  # noqa: E402
 
 REF_HASH = os.path.join(HERE, "testdata", "ref-hash.json")
 ANCHORS = os.path.join(HERE, "testdata", "stable-anchors.json")
@@ -846,6 +847,78 @@ class BuildSite(unittest.TestCase):
         self.assertTrue(required)
         for f in required:
             self.assertIn(f, man_keys | ops_keys, f)
+
+    # ---- 平台工具（v3.10.0）----
+    def _tools_md(self):
+        """入門〈平台介面〉的〈平台工具〉一節（原稿）。"""
+        src = open(os.path.join(DOCS, "入門", "平台介面.md"), encoding="utf-8").read()
+        return re.search(r"^## 平台工具\n(.*?)(?=^## )", src, flags=re.S | re.M).group(1)
+
+    def _tools_html(self):
+        s = article(self.read("platform-interface.html"))
+        return re.search(r'<h2 id="平台工具">.*?(?=<h2 |$)', s, flags=re.S).group(0)
+
+    def test_platform_tools_json_copy(self):
+        """工具表的來源是平台匯出的 platform-tools.json。手改複本會讓文件和平台不一致；平台重新匯出時一起換雜湊。"""
+        with open(platform_tools_table.JSON_PATH, "rb") as f:
+            self.assertEqual(hashlib.sha256(f.read()).hexdigest(),
+                             "2b53410cffb3881c2a4b65af0f0b8c2cab6593be31769286feb95b4897ee03b8")
+
+    def test_platform_tools_tables(self):
+        """原稿裡的表格＝由 JSON 產生的結果（改了 JSON 忘了重跑、或手改表格都會紅）；每個工具有起始版本。"""
+        data = platform_tools_table.load()
+        md = self._tools_md()
+        for key, block in platform_tools_table.render(data).items():
+            self.assertEqual(platform_tools_table.current(md, key), block, key)
+        rows = [strip(r) for r in re.findall(r"<tr[^>]*>(.*?)</tr>", self._tools_html(), flags=re.S)]
+        for item in data["items"].values():
+            for t in item["tools"]:
+                row = next(r for r in rows if r.strip().split("\n")[:2] == [t["name"], t["title"]])
+                self.assertIn(platform_tools_table.since(t), row, t["name"])
+                self.assertIn(t["description"].split("\n")[0], row, t["name"])
+
+    def test_platform_tools_page(self):
+        """開發商只看這一節就要能做出來：流程、每個錯誤碼、上限、不能省的安全說明都要在；內部資訊 0 筆。"""
+        html_ = self._tools_html()
+        t = strip(html_)
+        for w in ("platform_tools", "/v1/tools", "/v1/tools/call", "aiop.confirmTool", "confirm_required", "confirm_id",
+                  "準備中", "v3.10.0", "以平台的回應為準", "content_changed", "result_unknown", "沒收到回應",
+                  "不確定這個動作有沒有完成", "重送同一個 confirm_id 是安全的", "不能當成指令", "公司管理員",
+                  "個人 Google 帳號", "aip_", "版本升級與向下相容", "忽略不認得的欄位", "本機測不到的情況", "demo_only",
+                  "60 次", "同時 4 個", "10 分鐘", "5 張", "60 張", "150 張", "200 筆", "50 封", "30 張", "審核人員", "重新審核"):
+            self.assertIn(w, t, w)
+        for e in platform_tools_table.load()["errors"]:
+            self.assertIn(f'<code>{e["code"]}</code>', html_, e["code"])
+        # 內部名稱不寫在這裡（本檔是公開的）：由 test_no_internal_names 的本機清單檢查
+        for pat in ("倍率", "匯率", "美元", r"US\$", "(?i)migration", "(?i)staffid", "est_usd"):
+            self.assertIsNone(re.search(pat, t), pat)
+
+    def test_platform_tools_snippets(self):
+        """片段是讀者直接複製的：要能解析；完整迴圈四個檔案都在。"""
+        md = self._tools_md()
+        for lang, code in re.findall(r"^```(\w+)\n(.*?)^```", md, flags=re.S | re.M):
+            if lang == "json":
+                json.loads(code)
+            elif lang == "python":
+                ast.parse(code)
+            elif lang == "yaml":
+                self.assertEqual(subprocess.run(["ruby", "-ryaml", "-e", "YAML.safe_load(STDIN.read)"], input=code,
+                                                text=True, capture_output=True, timeout=30).returncode, 0, code)
+        self.assertEqual(re.findall(r"^<!-- loop: (\S+) -->\n\n```", md, flags=re.M),
+                         ["manifest.yaml", "ops.yaml", "backend/router.py", "frontend/Page.tsx"])
+
+    def test_platform_tools_other_pages(self):
+        """其他頁只放一句話加連結；舊的「寫入前由項目自己確認」要排除平台工具，否則開發商會做出兩次確認。"""
+        link = 'href="platform-interface.html#平台工具"'
+        for page in ("package-fields.html", "local-dev.html", "first-item.html", "platform-flow.html",
+                     "status.html", "page-ui.html", "start.html", "package-and-scan.html"):
+            self.assertIn(link, article(self.read(page)), page)
+        rows = [strip(r) for r in re.findall(r"<tr[^>]*>(.*?)</tr>", self.read("status.html"), flags=re.S)]
+        self.assertIn("準備中", next(r for r in rows if r.startswith("平台工具") or "\n平台工具" in r[:8]))
+        with open(os.path.join(DOCS, "入門", "平台介面.md"), encoding="utf-8") as f:
+            t = f.read()
+        for old in ("寫入外部、發訊息前先讓使用者看內容並確認，照舊由項目做。", "這個前綴保留給平台工具。"):
+            self.assertNotIn(old, t, old)
 
     def test_no_internal_names(self):
         if not os.path.exists(INTERNAL_NAMES):
