@@ -255,7 +255,10 @@ class BuildSite(unittest.TestCase):
             self.assertIn(w, sec, w)
         for w in ("同測試機", "同正式機當前值", "填寫新值"):
             self.assertIn(w, t, w)
-        self.assertIn("要在已上架版本的項目頁修改", sec)   # 「我的項目」只開到最新版，沒寫會找不到正式環境的修改處
+        # 項目名稱連到最新版；沒寫「查看已上架版本」這個入口，會找不到正式環境的修改處
+        self.assertIn("要在已上架版本的項目頁修改", sec)
+        self.assertIn("查看已上架版本", sec)
+        self.assertNotIn("請先留下已上架版本的項目頁網址", sec)
         for w in ("與測試相同", "沒有只改單一值的入口", "環境變數都不能再改", "正式環境接收功能還在開發"):
             self.assertNotIn(w, t, w)
         for page in ("platform-flow.html", "platform-interface.html"):
