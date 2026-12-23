@@ -399,6 +399,31 @@ class BuildSite(unittest.TestCase):
         self.assertTrue(frame, "格式三缺外框同時請求過多的 429 busy")
         self.assertFalse([r for r in rows if "同時進行中的請求過多" in r and ("too_many_requests" in r or "本機預覽" in r)])
 
+    def test_charge_rows_and_sentences(self):
+        """v3.8.16：這幾條規則的關鍵字在頁面別處也出現，只查關鍵字的話整句或整列刪掉仍會綠，所以按列與整句查。
+        免費端點在本機預覽不結算、不印扣點行；沒寫清楚，開發商會以為沒印是端點沒跑到。"""
+        s = article(self.read("platform-interface.html"))
+        rows = [[strip(c).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", r, flags=re.S)]
+                for r in re.findall(r"<tr[^>]*>.*?</tr>", s, flags=re.S)]
+        charging = "會收費的端點（付費端點，或宣告 capabilities 的對話端點）"
+        self.assertIn("read 與一般 write 端點照請求與回應的限制的轉址規則，但不收費的端點（read、一般 write、免費端點）轉址到"
+                      + charging + "時，平台同樣回 502，目的端點不會執行。", strip(s))
+        free = re.search(r'<h3 id="免費端點">.*?(?=<h[23]\b)', s, flags=re.S).group(0)
+        row = [strip(r) for r in re.findall(r"<tr[^>]*>.*?</tr>", free, flags=re.S) if strip(r).strip().startswith("轉址")]
+        self.assertEqual(len(row), 1, "免費端點表缺轉址列")
+        self.assertIn("對話端點", row[0])
+        redirect = [c for c in rows if c and c[0] == "轉址（3xx）"]
+        self.assertEqual(len(redirect), 1)
+        self.assertIn("不收費的端點轉址到" + charging + "也回 502", redirect[0][1])
+        busy = [c for c in rows if c[:2] == ["429", "busy"] and "能力呼叫" in c[2]]
+        self.assertEqual(len(busy), 1)
+        self.assertIn("免費端點的請求為 1 個", busy[0][2])
+        for page in ("first-item.html", "local-dev.html"):
+            lines = [strip(x) for x in re.findall(r"<li[^>]*>.*?</li>", article(self.read(page)), flags=re.S)]
+            line = [x for x in lines if "每個 paid 請求" in x and "[點數]" in x]
+            self.assertEqual(len(line), 1, page)
+            self.assertIn("免費端點不印", line[0], page)
+
     def test_env_change_section(self):
         """v3.8.14：部署後可以直接換環境變數。舊說明（換一個值也要上傳新版本、「與測試相同」勾選框）若留著，廠商會照舊流程多跑一次審核；
         沒寫失敗會改回舊值、健康檢查不驗金鑰，廠商會以為套用成功就代表金鑰正確。按鈕與狀態文字要和上架平台畫面一致。"""
