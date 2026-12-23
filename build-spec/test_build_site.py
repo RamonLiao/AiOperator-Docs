@@ -394,8 +394,10 @@ class BuildSite(unittest.TestCase):
         self.assertIn("送出 paid 請求時（points: 0 的免費端點除外）", first)
         self.assertIn("points 的固定點數顯示點數", first)
         rows = [strip(r) for r in re.findall(r"<tr[^>]*>.*?</tr>", article(self.read("platform-interface.html")), flags=re.S)]
-        frame = [r for r in rows if r.split()[:1] == ["429"] and "busy（平台）" in r and "too_many_requests" in r]
-        self.assertTrue(frame and "本機預覽" in frame[0], "格式三缺外框同時請求過多的 429")
+        # 平台與本機預覽回同一個代碼；寫兩個，開發商會多寫一條本機才走得到的分支
+        frame = [r.split() for r in rows if r.split()[:2] == ["429", "busy"] and "同時進行中的請求過多" in r]
+        self.assertTrue(frame, "格式三缺外框同時請求過多的 429 busy")
+        self.assertFalse([r for r in rows if "同時進行中的請求過多" in r and ("too_many_requests" in r or "本機預覽" in r)])
 
     def test_env_change_section(self):
         """v3.8.14：部署後可以直接換環境變數。舊說明（換一個值也要上傳新版本、「與測試相同」勾選框）若留著，廠商會照舊流程多跑一次審核；
