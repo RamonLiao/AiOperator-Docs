@@ -862,7 +862,7 @@ class BuildSite(unittest.TestCase):
         """工具表的來源是平台匯出的 platform-tools.json。手改複本會讓文件和平台不一致；平台重新匯出時一起換雜湊。"""
         with open(platform_tools_table.JSON_PATH, "rb") as f:
             self.assertEqual(hashlib.sha256(f.read()).hexdigest(),
-                             "2b53410cffb3881c2a4b65af0f0b8c2cab6593be31769286feb95b4897ee03b8")
+                             "185ad63bfcd9e46e575a80c1ad96270292859f0efee9ad607db6fecd1e9d6308")
 
     def test_platform_tools_tables(self):
         """原稿裡的表格＝由 JSON 產生的結果（改了 JSON 忘了重跑、或手改表格都會紅）；每個工具有起始版本。"""
@@ -874,7 +874,7 @@ class BuildSite(unittest.TestCase):
         for item in data["items"].values():
             for t in item["tools"]:
                 row = next(r for r in rows if r.strip().split("\n")[:2] == [t["name"], t["title"]])
-                self.assertIn(platform_tools_table.since(t), row, t["name"])
+                self.assertIn(t["since"], row, t["name"])
                 self.assertIn(t["description"].split("\n")[0], row, t["name"])
 
     def test_platform_tools_page(self):

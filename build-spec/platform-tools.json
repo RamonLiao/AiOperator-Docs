@@ -10,8 +10,8 @@
           "confirm": false,
           "paid": false,
           "input": "json",
-          "since": "v3.9.0",
-          "description": "讀出整份名片通訊錄（欄位與每一列）。owner 不帶是自己的；公司管理員可帶員工編號或 all（全公司）。",
+          "since": "v3.10.0",
+          "description": "讀出整份名片通訊錄（欄位與每一列）。owner 不帶是自己的；公司管理員可帶員工編號或 all（全公司）。帶 owner 讀別人或全公司時，列裡沒有 _row（帶自己的員工編號等於查自己的，照樣有）。",
           "parameters": {
             "type": "object",
             "properties": {
@@ -28,7 +28,7 @@
           "confirm": false,
           "paid": false,
           "input": "json",
-          "since": "v3.9.0",
+          "since": "v3.10.0",
           "description": "列出公司裡有名片通訊錄的員工。只有公司管理員能用。",
           "parameters": {
             "type": "object",
@@ -42,7 +42,7 @@
           "confirm": true,
           "paid": true,
           "input": "files",
-          "since": "v3.9.0",
+          "since": "v3.10.0",
           "description": "辨識使用者上傳的名片照片，回傳每張的姓名、公司、職稱、電話、電子郵件、地址、網站、統編、備註。\n只辨識，不會存進通訊錄；辨識完要接著呼叫 aip_card_append，讓使用者在確認卡上檢查後存進通訊錄。",
           "parameters": {
             "type": "object",
@@ -67,8 +67,8 @@
           "confirm": true,
           "paid": false,
           "input": "json",
-          "since": "v3.9.0",
-          "description": "把名片存進使用者自己的通訊錄，並在「登錄時間」記下時間。\nvalues 的鍵用欄位名稱：姓名、公司、職稱、電話、電子郵件、地址、網站、統編、備註、標籤、分類、拜訪狀態。\n平台會把要存的內容顯示給使用者確認，確認後才存入。",
+          "since": "v3.10.0",
+          "description": "把名片存進使用者自己的通訊錄，並在「登錄時間」記下時間。\nvalues 的鍵用欄位名稱：姓名、公司、職稱、電話、電子郵件、地址、網站、統編、備註、標籤、分類、拜訪狀態。\n平台會把要存的內容顯示給使用者確認，確認後才存入。\n回應的 rows 只回新增的那幾列，added 是存了幾筆。",
           "parameters": {
             "type": "object",
             "properties": {
@@ -103,8 +103,8 @@
           "confirm": true,
           "paid": false,
           "input": "json",
-          "since": "v3.9.0",
-          "description": "改使用者自己通訊錄裡的一筆。row_number 是查詢結果的 _row。values 只帶要改的欄位，沒帶的不會動。\n不能改其他員工的名片。",
+          "since": "v3.10.0",
+          "description": "改使用者自己通訊錄裡的一筆。row_number 只能用查自己的通訊錄（不帶 owner）得到的 _row。values 只帶要改的欄位，沒帶的不會動。\n不能改其他員工的名片。回應的 rows 只回改完的那一列。",
           "parameters": {
             "type": "object",
             "properties": {
@@ -131,7 +131,7 @@
           "confirm": true,
           "paid": false,
           "input": "json",
-          "since": "v3.9.0",
+          "since": "v3.10.0",
           "description": "把通訊錄複製成一份新的 Google 試算表，原本的不會變。owner 同 aip_card_list。",
           "parameters": {
             "type": "object",
@@ -157,7 +157,7 @@
           "confirm": false,
           "paid": false,
           "input": "json",
-          "since": "v3.9.0",
+          "since": "v3.10.0",
           "description": "查使用者的名片跟進排程（登錄後第幾天寄什麼信）與最近寄出的紀錄。\n平台目前不會到期自動寄信，排程只保存內容，要寄得用 aip_followup_send_now。\nsaved 是 false 代表使用者還沒設定過，schedules 是預設的兩組。",
           "parameters": {
             "type": "object",
@@ -171,7 +171,7 @@
           "confirm": true,
           "paid": false,
           "input": "json",
-          "since": "v3.9.0",
+          "since": "v3.10.0",
           "description": "儲存跟進排程，會整份取代原本的排程。每組：day（登錄後第幾天，0 是當天）、subject（主旨）、body（內文）、enabled（一律填 false，自動寄出尚未開放）。\n改一組時，其他組也要原樣帶上（先用 aip_followup_settings 查出來）。",
           "parameters": {
             "type": "object",
@@ -219,7 +219,7 @@
           "confirm": false,
           "paid": false,
           "input": "json",
-          "since": "v3.9.0",
+          "since": "v3.10.0",
           "description": "列出通訊錄裡有電子郵件的聯絡人，以及每人已經收過哪幾封跟進信、何時寄的。sent 是已寄過（不會再寄）的排程 id；其中列在 maybe 的是上次寄送中斷、不確定有沒有寄到。",
           "parameters": {
             "type": "object",
@@ -233,7 +233,7 @@
           "confirm": true,
           "paid": false,
           "input": "json",
-          "since": "v3.9.0",
+          "since": "v3.10.0",
           "description": "用使用者目前選用的 Google 帳號（個人或公司）寄出，平台會請使用者確認。manual 一律帶 true。每一組有主旨和內文的信，都會寄給自己通訊錄裡還沒收過那一封的每個人；一次最多 50 封，沒寄完會回 remaining。unknown 是不確定有沒有寄出的地址；failed 的 reason 是 invalid_email、invalid_message、auth（要重新連結 Google）或 rejected。同一人收過一樣內容的信不會再寄。",
           "parameters": {
             "type": "object",
@@ -307,6 +307,10 @@
     {
       "code": "content_changed",
       "message": "內容在確認之後有變動，沒有執行，請重新操作"
+    },
+    {
+      "code": "content_too_large",
+      "message": "內容太多，請分批"
     },
     {
       "code": "declined",

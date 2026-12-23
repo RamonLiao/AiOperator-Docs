@@ -2,7 +2,7 @@
 """由 platform-tools.json（平台匯出的複本）產生〈平台工具〉一節的三張表，寫回入門/平台介面.md 的標記之間。
 
 用法：python3 build-spec/platform_tools_table.py
-換版：覆蓋 platform-tools.json、重跑本腳本。新工具或新錯誤碼沒有在下面補說明時，本腳本直接失敗。
+換版：覆蓋 platform-tools.json、重跑本腳本。「從哪一版起提供」取自 JSON 的 since。新工具或新錯誤碼沒有在下面補說明時，本腳本直接失敗。
 """
 import json
 import os
@@ -11,9 +11,6 @@ import re
 HERE = os.path.dirname(os.path.abspath(__file__))
 JSON_PATH = os.path.join(HERE, "platform-tools.json")
 MD_PATH = os.path.join(os.path.dirname(HERE), "入門", "平台介面.md")
-
-# 文件上的版號。平台匯出的 since 與文件版號不同時只改這裡；JSON 改成相同版號後這一條自然沒有作用。
-SINCE = {"v3.9.0": "v3.10.0"}
 
 # 每個工具回應 data 的欄位（platform-tools.json 沒有這一項）
 DATA = {
@@ -35,8 +32,6 @@ LATER = "稍後再試，不要自動連續重送"
 RELINK = "請使用者依 `message` 到平台處理連線後，重新操作"
 TOOL = "照實告訴使用者 `message`，請他重新操作；不要自動重做"
 
-# 文件先寫、platform-tools.json 還沒匯出的錯誤碼 → 平台訊息。JSON 有了之後以 JSON 為準，這裡可以刪
-PENDING_ERRORS = {"content_too_large": "內容太多"}
 # 回應不附 message 的錯誤碼（表內的「意思」仍寫出來）
 NO_MESSAGE = ("forbidden_source", "invalid_token")
 
@@ -105,10 +100,6 @@ def load():
         return json.load(f)
 
 
-def since(tool):
-    return SINCE.get(tool["since"], tool["since"])
-
-
 def _cell(text):
     return text.replace("|", "\\|")
 
@@ -147,7 +138,6 @@ def _table(head, rows):
 def render(data):
     names = [t["name"] for item in data["items"].values() for t in item["tools"]]
     listed = {e["code"]: e["message"] for e in data["errors"]}
-    listed = dict(sorted({**PENDING_ERRORS, **listed}.items()))
     codes = list(listed)
     for label, have, want in (("工具", DATA, names), ("錯誤碼", HOW, codes)):
         if set(have) != set(want):
@@ -156,7 +146,7 @@ def render(data):
     for code, item in data["items"].items():
         for t in item["tools"]:
             tools.append([f"`{t['name']}`", t["title"], _one_line(t["description"]),
-                          "要" if t["confirm"] else "不用", "會" if t["paid"] else "不會", since(t)])
+                          "要" if t["confirm"] else "不用", "會" if t["paid"] else "不會", t["since"]])
             how = "multipart（附檔案）" if t["input"] == "files" else "JSON"
             params.append([f"`{t['name']}`", f"`{code}`", _cell(_params(t["parameters"])), how, DATA[t["name"]]])
     errors = []
