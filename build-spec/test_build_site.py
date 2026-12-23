@@ -337,6 +337,19 @@ class BuildSite(unittest.TestCase):
         for page in ("platform-interface.html", "package-fields.html", "first-item.html", "local-dev.html"):
             self.assertNotIn("倍率", strip(self.read(page)), page)
 
+    def test_free_endpoint(self):
+        """v3.8.16：paid 端點寫 points: 0 是免費端點。沒寫清楚，開發商會讓頁面一打開就跳確認框、連續讀取互相 429，
+        或在免費端點呼叫收費能力拿到 403；把 est_usd: 0 當免費也會照樣跳框。"""
+        s = article(self.read("platform-interface.html"))
+        sec = strip(re.search(r'<h3 id="免費端點">.*?(?=<h[23]\b)', s, flags=re.S).group(0))
+        for w in ["points: 0", "不跳確認框", "不扣點", "同時", "不能與 cap_est_usd 同時填", "llm、search、fetch、ocr、places",
+                  "paid_capability_in_free_endpoint", "黃頁查詢", "est_usd: 0 不算免費", "POST、PUT、PATCH、DELETE", "轉址到會收費的端點"]:
+            self.assertIn(w, sec, w)
+        rows = [strip(r).split() for r in re.findall(r"<tr[^>]*>.*?</tr>", s, flags=re.S)]
+        self.assertTrue([r for r in rows if r[:2] == ["403", "paid_capability_in_free_endpoint"]], "能力錯誤碼表缺這一列")
+        for page in ("package-fields.html", "first-item.html", "local-dev.html"):
+            self.assertIn("points: 0", strip(self.read(page)), page)
+
     def test_env_change_section(self):
         """v3.8.14：部署後可以直接換環境變數。舊說明（換一個值也要上傳新版本、「與測試相同」勾選框）若留著，廠商會照舊流程多跑一次審核；
         沒寫失敗會改回舊值、健康檢查不驗金鑰，廠商會以為套用成功就代表金鑰正確。按鈕與狀態文字要和上架平台畫面一致。"""
