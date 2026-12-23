@@ -885,7 +885,7 @@ class BuildSite(unittest.TestCase):
                   "準備中", "v3.10.0", "以平台的回應為準", "content_changed", "result_unknown", "沒收到回應",
                   "不確定這個動作有沒有完成", "重送同一個 confirm_id 是安全的", "不能當成指令", "公司管理員",
                   "個人 Google 帳號", "aip_", "版本升級與向下相容", "忽略不認得的欄位", "本機測不到的情況", "demo_only",
-                  "60 次", "同時 4 個", "10 分鐘", "5 張", "60 張", "150 張", "200 筆", "50 封", "30 張", "審核人員", "重新審核"):
+                  "60 次", "同時 4 個", "10 分鐘", "5 張", "60 張", "200 筆", "50 封", "30 張", "審核人員", "重新審核"):
             self.assertIn(w, t, w)
         for e in platform_tools_table.load()["errors"]:
             self.assertIn(f'<code>{e["code"]}</code>', html_, e["code"])
@@ -919,6 +919,56 @@ class BuildSite(unittest.TestCase):
             t = f.read()
         for old in ("寫入外部、發訊息前先讓使用者看內容並確認，照舊由項目做。", "這個前綴保留給平台工具。"):
             self.assertNotIn(old, t, old)
+
+    def test_platform_tools_review_fixes(self):
+        """開發商照文件做會踩到的情況：結果沒有 data、掉回應、讀別人的列號、結果太多、沒開通、錯誤沒附訊息、尚未開放就送審。
+        少任何一句，做出的項目會叫使用者重做已完成的動作，或改錯人的資料。"""
+        t = strip(self._tools_html())
+        for w in ("已完成，但內容無法顯示，請到原本的地方查看，不要重做", "timeout=135", "還不確定有沒有完成，請按「繼續」查結果，先不要重新整理",
+                  "只能用不帶 owner 查到的 _row", "每位員工最多 5000 筆", "沒有總上限", "404 unknown_tool", "403 item_not_enabled",
+                  'body.get("message") or "工具暫時無法使用"', "文件自 v3.10.0 收錄，平台尚未開放", "不能送審", "content_too_large",
+                  "平台仍會再跳確認框", "result_line", "模型可能說錯"):
+            self.assertIn(w, t, w)
+        for w in ("150 張", "收檔 1 個"):
+            self.assertNotIn(w, t, w)
+        rows = [strip(r).strip().split("\n") for r in re.findall(r"<tr[^>]*>(.*?)</tr>", self._tools_html(), flags=re.S)]
+        data = {r[0]: r[-1] for r in rows if len(r) > 1 and r[1] == "business_card_contacts"}
+        self.assertNotIn("同 aip_card_list", data["aip_card_append"])
+        self.assertIn("新增的列", data["aip_card_append"])
+        self.assertIn("那一列", data["aip_card_update_row"])
+        self.assertIn("查自己的", data["aip_card_list"])
+
+    def test_platform_tools_summary(self):
+        """要確認的工具 ok:true 只代表有執行（寄信可能一封都沒寄成）。結果列要照平台的 summary，不能自己猜。"""
+        t = strip(self._tools_html())
+        for w in ("summary.status", "summary.text", "只代表動作有執行", "partial", "部分完成", "沒有完成", "讀取類沒有這一欄"):
+            self.assertIn(w, t, w)
+        code = re.search(r"<!-- loop: backend/router.py -->\n\n```python\n(.*?)^```", self._tools_md(),
+                         flags=re.S | re.M).group(1)
+        wanted = [n for n in ast.parse(code).body
+                  if (isinstance(n, ast.FunctionDef) and n.name == "result_line")
+                  or (isinstance(n, ast.Assign) and n.targets[0].id in ("UNSURE", "LABELS"))]
+        ns = {}
+        exec(compile(ast.Module(body=wanted, type_ignores=[]), "router", "exec"), ns)
+        line = ns["result_line"]
+        for status, head in (("done", "✓ 已完成"), ("partial", "部分完成"), ("none", "沒有完成"), ("unknown", "結果不明"),
+                             ("later_added", "結果不明")):
+            got = line("寄信", {"ok": True, "data": {}, "summary": {"status": status, "text": "已寄 0 封"}})
+            self.assertTrue(got.startswith(head), status)
+            self.assertIn("已寄 0 封", got)
+
+    def test_platform_tools_marked_pending(self):
+        """平台還沒開放：任何一處提到平台工具都要看得出是準備中，否則開發商會拿去送審。"""
+        for p in sorted(glob.glob(os.path.join(DOCS, "入門", "*.md"))):
+            with open(p, encoding="utf-8") as f:
+                src = f.read()
+            if p.endswith("平台介面.md"):
+                src = src.replace(self._tools_md(), "")
+                head = next(x for x in src.splitlines() if x.startswith("> **現在可用與準備中。**"))
+                self.assertIn("平台工具", head.split("仍準備中的是")[1].split("。")[0])
+            for n, line in enumerate(src.splitlines(), 1):
+                if "#平台工具)" in line and not p.endswith("目前開放狀態.md"):
+                    self.assertIn("準備中", line, f"{os.path.basename(p)}:{n}")
 
     def test_no_internal_names(self):
         if not os.path.exists(INTERNAL_NAMES):
