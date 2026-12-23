@@ -243,6 +243,20 @@ class BuildSite(unittest.TestCase):
         self.assertTrue(m, "用途列缺少連到本節的連結")
         self.assertIn(f'id="{m.group(1)}"', s)
 
+    def test_llm_tool_calling_docs(self):
+        """v3.8.15：write 端點可用 llm、工具由後端執行。舊說法（只能在 paid、不開工具）若留著，廠商會把對話端點設成 paid，
+        對話中再叫付費工具就被擋；少了「重送不重做」則會重複寄信。"""
+        docs = os.path.join(DOCS, "入門")
+        api = open(os.path.join(docs, "平台介面.md"), encoding="utf-8").read()
+        for w in ["### 工具呼叫", "### 在 write 端點使用 llm", "capabilities: [llm]", "/v1/capabilities/<能力>", "function_call_output",
+                  "capability_not_declared", "US$0.5", "120000", "`call_id` 重送時不再執行", "`aip_` 開頭"]:
+            self.assertIn(w, api, w)
+        self.assertIn("`endpoints[].capabilities`", open(os.path.join(docs, "封包欄位定義.md"), encoding="utf-8").read())
+        for f in ("平台介面.md", "本機開發.md", "封包欄位定義.md", "做出第一個服務項目.md"):
+            t = open(os.path.join(docs, f), encoding="utf-8").read()
+            for old in ["不開工具", "只能在 paid 端點處理請求期間", "只有 `paid` 扣點", "只有 paid 端點扣點"]:
+                self.assertNotIn(old, t, f"{f}: {old}")
+
     def test_env_change_section(self):
         """v3.8.14：部署後可以直接換環境變數。舊說明（換一個值也要上傳新版本、「與測試相同」勾選框）若留著，廠商會照舊流程多跑一次審核；
         沒寫失敗會改回舊值、健康檢查不驗金鑰，廠商會以為套用成功就代表金鑰正確。按鈕與狀態文字要和上架平台畫面一致。"""
