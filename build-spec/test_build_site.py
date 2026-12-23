@@ -257,6 +257,31 @@ class BuildSite(unittest.TestCase):
             for old in ["不開工具", "只能在 paid 端點處理請求期間", "只有 `paid` 扣點", "只有 paid 端點扣點"]:
                 self.assertNotIn(old, t, f"{f}: {old}")
 
+    def test_charge_confirm_section(self):
+        """v3.8.16：扣點確認與點數改由平台外框顯示。文件若沒跟上，開發商做出的項目會連問兩次，自己寫的數字又和平台對不起來；
+        沒寫 428 charge_declined，使用者按取消後會看到錯誤訊息。"""
+        s = article(self.read("platform-interface.html"))
+        sec = strip(re.search(r'<h2 id="扣點">.*?(?=<h2\b)', s, flags=re.S).group(0))
+        for w in ["平台會跳出確認框", "項目不要顯示點數", "（會扣點）", "charge_declined", "已取消，沒有扣點", "60 秒", "paid_in_flight",
+                  "這個頁面不再詢問", "連續取消 3 次", "付費 GET", "240 秒", "重新打包", "這個項目的對話會依用量扣點", "不取代"]:
+            self.assertIn(w, sec, w)
+        self.assertIn("項目不要顯示點數", strip(self.read("page-ui.html")))
+        local = strip(self.read("local-dev.html"))
+        for w in ["確認框", "金額用 US$", "charge_declined"]:
+            self.assertIn(w, local, w)
+        # 全站不得再要求項目自己顯示金額或做扣點確認（修訂紀錄是歷史，不查）
+        old = ["確認金額", "畫面須說明「依用量扣點」", "扣點前，先讓使用者", "寫到外部或扣點"]
+        for p in sorted(glob.glob(os.path.join(self.site, "*.html"))):
+            if os.path.basename(p) == "changelog.html":
+                continue
+            text = strip(open(p, encoding="utf-8").read())
+            self.assertEqual([w for w in old if w in text], [], os.path.basename(p))
+        # 公開範例是開發商照抄的樣板
+        ex = os.path.join(DOCS, "範例", "daily_note")
+        for f, banned in (("frontend/Page.tsx", ["US$", "EST_USD", "確認送出"]), ("docs/使用者說明.md", ["預估金額"])):
+            body = open(os.path.join(ex, f), encoding="utf-8").read()
+            self.assertEqual([w for w in banned if w in body], [], f)
+
     def test_env_change_section(self):
         """v3.8.14：部署後可以直接換環境變數。舊說明（換一個值也要上傳新版本、「與測試相同」勾選框）若留著，廠商會照舊流程多跑一次審核；
         沒寫失敗會改回舊值、健康檢查不驗金鑰，廠商會以為套用成功就代表金鑰正確。按鈕與狀態文字要和上架平台畫面一致。"""
@@ -430,14 +455,14 @@ class BuildSite(unittest.TestCase):
                ["quickstart.html", "kit-vs-package.html", "internal-flow.html"]
         self.assertEqual([f for f in gone if os.path.exists(os.path.join(self.site, f))], [])
         dl = os.listdir(os.path.join(self.site, "downloads"))
-        self.assertEqual([f for f in dl if f.endswith(".json") or (f.endswith(".zip") and f != "daily_note-1.1.0.zip")], [])
+        self.assertEqual([f for f in dl if f.endswith(".json") or (f.endswith(".zip") and f != "daily_note-1.2.0.zip")], [])
 
     def test_example_zip_in_downloads(self):
         """範例項目要能從下載頁取得；其他 zip（kit 等）不得出現。"""
         dl = os.listdir(os.path.join(self.site, "downloads"))
-        self.assertEqual([f for f in dl if f.endswith(".zip")], ["daily_note-1.1.0.zip"])
+        self.assertEqual([f for f in dl if f.endswith(".zip")], ["daily_note-1.2.0.zip"])
         s = self.read("downloads.html")
-        self.assertIn('href="downloads/daily_note-1.1.0.zip"', s)
+        self.assertIn('href="downloads/daily_note-1.2.0.zip"', s)
         self.assertIn("開發新手包、範例項目與規格文件的離線版（PDF／Word），與網站內容同源。", strip(s))
 
     def test_starter_is_the_entry(self):
@@ -480,12 +505,12 @@ class BuildSite(unittest.TestCase):
     def test_example_zip_structure(self):
         """封包結構是開發者照抄的樣板：必備檔、manifest／ops／router 三者一致（spec §5、§7）。"""
         import zipfile
-        zf = zipfile.ZipFile(os.path.join(self.site, "downloads", "daily_note-1.1.0.zip"))
+        zf = zipfile.ZipFile(os.path.join(self.site, "downloads", "daily_note-1.2.0.zip"))
         self.addCleanup(zf.close)
         names = zf.namelist()
         # Hub 要求必要檔在 zip 根目錄，不能多包一層資料夾
         self.assertEqual(names.count("manifest.yaml"), 1, names)
-        self.assertFalse([n for n in names if n.startswith("daily_note-1.1.0/")], names)
+        self.assertFalse([n for n in names if n.startswith("daily_note-1.2.0/")], names)
         rel = [n for n in names if not n.endswith("/")]
         for need in ["manifest.yaml", "SKILL.md", "ops.yaml", "env.example", "schemas/request.json",
                      "schemas/response.json", "backend/router.py", "backend/requirements.txt",
@@ -542,7 +567,7 @@ class BuildSite(unittest.TestCase):
                 o = os.path.join(t, f"out{i}")
                 os.makedirs(o)
                 fn = build_site.pack_example(cp, o)
-                self.assertEqual(fn, "daily_note-1.1.0.zip")
+                self.assertEqual(fn, "daily_note-1.2.0.zip")
                 outs.append(os.path.join(o, fn))
                 if i == 1:
                     time.sleep(1.1)

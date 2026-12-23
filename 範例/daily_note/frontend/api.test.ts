@@ -85,3 +85,15 @@ it('其他端點（儲存）的 504 不套用扣點說法', async () => {
   reply(504, { error: 'backend_timeout' })
   await expect(saveNote('2026-12-06', 'x')).rejects.toThrow('操作失敗，請稍後再試。')
 })
+
+// 為什麼重要：428 charge_declined 是使用者在平台確認框按了取消（或 60 秒沒按），不是失敗；
+// 丟成錯誤的話畫面會出現紅字
+it('summarize：charge_declined 回 null，不當錯誤', async () => {
+  reply(428, { detail: { reason: 'charge_declined', message: '已取消，沒有扣點' } })
+  await expect(summarize('2026-12-06')).resolves.toBeNull()
+})
+
+it('summarize：其他 428 仍是錯誤', async () => {
+  reply(428, { detail: { reason: 'something_else', message: '請重新整理頁面' } })
+  await expect(summarize('2026-12-06')).rejects.toThrow('請重新整理頁面')
+})
