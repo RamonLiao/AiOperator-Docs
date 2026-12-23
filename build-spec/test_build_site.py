@@ -885,7 +885,7 @@ class BuildSite(unittest.TestCase):
                   "準備中", "v3.10.0", "以平台的回應為準", "content_changed", "result_unknown", "沒收到回應",
                   "不確定這個動作有沒有完成", "重送同一個 confirm_id 是安全的", "不能當成指令", "公司管理員",
                   "個人 Google 帳號", "aip_", "版本升級與向下相容", "忽略不認得的欄位", "本機測不到的情況", "demo_only",
-                  "60 次", "同時 4 個", "10 分鐘", "5 張", "60 張", "200 筆", "50 封", "30 張", "審核人員", "重新審核"):
+                  "60 次", "同時 4 個", "10 分鐘", "5 張", "60 張", "200 筆", "50 封", "30 張", "審核人員", "每個新版本都要審核"):
             self.assertIn(w, t, w)
         for e in platform_tools_table.load()["errors"]:
             self.assertIn(f'<code>{e["code"]}</code>', html_, e["code"])
@@ -956,6 +956,26 @@ class BuildSite(unittest.TestCase):
             got = line("寄信", {"ok": True, "data": {}, "summary": {"status": status, "text": "已寄 0 封"}})
             self.assertTrue(got.startswith(head), status)
             self.assertIn("已寄 0 封", got)
+
+    def test_platform_tools_limits_and_timeouts(self):
+        """上限、時限、截斷規則寫錯，開發商會把讀取放在撐不到的端點、或以為被截掉的內容已完整寫入。"""
+        t = strip(self._tools_html())
+        for w in ("保留中的單", "讀取逾時，可稍後再試", "意思", "非 read 端點", "read 端點 60 秒", "確認後執行時", "256KB", "413",
+                  "對話太長", "最舊的完整回合", "最多 12 組", "0–3650", "主旨 200 字", "內文 4000 字", "每格 2000 字",
+                  "確認框顯示截斷後的內容", "審核身分（", "測試身分（"):
+            self.assertIn(w, t, w)
+        self.assertNotIn("平台的 message", t)
+        md = self._tools_md()
+        code = re.search(r"<!-- loop: backend/router.py -->\n\n```python\n(.*?)^```", md, flags=re.S | re.M).group(1)
+        fn = next(n for n in ast.parse(code).body if isinstance(n, ast.FunctionDef) and n.name == "shorten")
+        ns = {"json": json, "OUTPUT_MAX": 400}
+        exec(compile(ast.Module(body=[fn], type_ignores=[]), "router", "exec"), ns)
+        rows = [{"姓名": f"客{i}", "備註": "x" * 50} for i in range(30)]
+        got = json.loads(ns["shorten"]({"ok": True, "data": {"added": 30, "rows": rows}}, ""))
+        self.assertEqual(got["data"]["added"], 30)
+        flow = strip(article(self.read("platform-flow.html")))
+        self.assertIn("每個新版本都要審核", flow)
+        self.assertNotIn("多宣告", t + flow)
 
     def test_platform_tools_marked_pending(self):
         """平台還沒開放：任何一處提到平台工具都要看得出是準備中，否則開發商會拿去送審。"""

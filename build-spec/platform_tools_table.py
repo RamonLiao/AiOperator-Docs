@@ -37,7 +37,7 @@ TOOL = "照實告訴使用者 `message`，請他重新操作；不要自動重�
 
 # 文件先寫、platform-tools.json 還沒匯出的錯誤碼 → 平台訊息。JSON 有了之後以 JSON 為準，這裡可以刪
 PENDING_ERRORS = {"content_too_large": "內容太多，請分批"}
-# 回應不附 message 的錯誤碼
+# 回應不附 message 的錯誤碼（表內的「意思」仍寫出來）
 NO_MESSAGE = ("forbidden_source", "invalid_token")
 
 # 錯誤碼 → (出現在哪裡, 你該怎麼做)。出現在哪裡：HTTP 狀態＝body 是 {"error","message"}；「結果」＝200 且 ok 為 false
@@ -66,7 +66,7 @@ HOW = {
     "forbidden_source": ("403", "只能從項目的後端容器呼叫，不能從頁面或其他主機"),
     "google_auth_required": ("結果", RELINK),
     "in_progress": ("409", "每 3 秒用同一個 `confirm_id` 重查；不要重新開單"),
-    "insufficient_points": ("結果", "開單前就回，不跳框。請使用者儲值"),
+    "insufficient_points": ("結果", "開單前（不跳框）或確認後執行時回，都沒有執行。請使用者儲值後重新操作"),
     "invalid_args": ("結果", "把 `message` 交給模型修正參數"),
     "invalid_body": ("422", FIX + "：body 只能帶 `name`、`args`，或單獨的 `confirm_id`"),
     "invalid_token": ("401", "帶這次請求收到的 `X-Aip-Callback-Token`，不能跨請求保存"),
@@ -83,10 +83,10 @@ HOW = {
     "result_too_large": ("結果", "`ok` 是 `true` 但沒有 `data`：動作有執行。照 `summary` 告訴使用者，內容請到原本的地方查看，不要重做"),
     "result_unknown": ("結果", "不能說沒有執行，不能自動重做；請使用者自己查看"),
     "result_unreadable": ("結果", "同 `result_too_large`：結果沒有保留，請使用者到原本的地方查看，不要重做"),
-    "review_not_supported": ("403", "審核身分不執行平台工具，清單是空的；讓對話在沒有工具時照常"),
+    "review_not_supported": ("403", "審核身分（我方審核人員審核項目時用的身分）不執行平台工具，清單是空的；讓對話在沒有工具時照常"),
     "scope_not_allowed": ("403", "只有公司管理員能讀別人的資料；不要帶 `owner`"),
     "send_log_unavailable": ("結果", LATER),
-    "timeout": ("結果", "當作結果不明：請使用者自己查看，不要自動重做"),
+    "timeout": ("結果", "只有讀取類會回：讀取逾時，可稍後再試"),
     "too_many_confirms": ("429", "不跳框；請使用者稍後再試"),
     "too_many_requests": ("結果", LATER),
     "too_many_rows": ("結果", "請使用者分批（一次最多 200 筆）"),
@@ -162,12 +162,13 @@ def render(data):
     errors = []
     for code, message in listed.items():
         where, action = HOW[code]
-        message = "（不附）" if code in NO_MESSAGE else _cell(message)
-        errors.append([f"`{code}`", "`ok: false`" if where == "結果" else where, message, action])
+        if code in NO_MESSAGE:
+            action += "（回應不附 `message`）"
+        errors.append([f"`{code}`", "`ok: false`" if where == "結果" else where, _cell(message), action])
     return {
         "tools": _table(["工具名稱", "中文名", "做什麼", "要不要確認", "會不會扣點", "從哪一版起提供"], tools),
         "params": _table(["工具名稱", "宣告代號", "`args`", "送法", "成功時的 `data`"], params),
-        "errors": _table(["`error`", "在哪裡", "平台的 `message`", "你該怎麼做"], errors),
+        "errors": _table(["`error`", "在哪裡", "意思", "你該怎麼做"], errors),
     }
 
 
