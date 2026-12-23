@@ -311,7 +311,7 @@ class BuildSite(unittest.TestCase):
         def section(page, hid):
             return strip(re.search(rf'<h2 id="{hid}">.*?(?=<h2\b|<div class="pager">)', article(self.read(page)), flags=re.S).group(0))
         sec = section("platform-interface.html", "扣點")
-        for w in ["points: 5", "直接扣 5 點", "est_usd: 0.1", "依平台匯率換算", "二選一", "兩個都填或都沒填", "100000", "最多 3 位小數",
+        for w in ["points: 5", "直接扣 5 點", "est_usd: 0.1", "依平台匯率換算", "二選一", "兩個都填或都沒填", "0 到 1000、", "最多 3 位小數",
                   "只有 paid 端點可以填", "只在後端回 2xx 時收", "扣點結果請看餘額", "下次會再問", "轉址到會收費的端點"]:
             self.assertIn(w, sec, w)
         # 查無結果要怎麼不收費：少了這段，開發商回 2xx 加「查無結果」，使用者照樣被收固定費用
@@ -321,7 +321,7 @@ class BuildSite(unittest.TestCase):
         rows = [[strip(c).strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", r, flags=re.S)]
                 for r in re.findall(r"<tr[^>]*>.*?</tr>", article(self.read("package-fields.html")), flags=re.S)]
         fields = {c[0]: " ".join(c) for c in rows if c}
-        for w in ["二選一", "100000", "最多 3 位小數", "只有 paid 端點可以填"]:
+        for w in ["二選一", "0 到 1000、", "最多 3 位小數", "只有 paid 端點可以填"]:
             self.assertIn(w, fields.get("endpoints[].points", ""), w)
         self.assertIn("二選一", fields.get("endpoints[].est_usd", ""))
         for page in ("first-item.html", "local-dev.html"):
@@ -423,6 +423,17 @@ class BuildSite(unittest.TestCase):
             line = [x for x in lines if "每個 paid 請求" in x and "[點數]" in x]
             self.assertEqual(len(line), 1, page)
             self.assertIn("免費端點不印", line[0], page)
+
+    def test_points_cap(self):
+        """v3.8.16：points 上限是 1000（超過不能上傳）。舊上限若留在任何一頁，開發商照著填會在上傳時被擋；
+        大額只提醒不擋，沒寫的話開發商會以為掃描提醒等於退件。"""
+        old = re.compile(r"(?<!\d)100,?000(?!\d)")   # 時間戳 1781000000 內含這串數字，要看前後不是數字
+        for p in sorted(glob.glob(os.path.join(self.site, "*.html"))):
+            text = strip(open(p, encoding="utf-8").read())
+            self.assertIsNone(old.search(text), os.path.basename(p))
+        s = article(self.read("platform-interface.html"))
+        sec = strip(re.search(r'<h3 id="固定費用">.*?(?=<h[23]\b)', s, flags=re.S).group(0))
+        self.assertIn("points 超過 100、或 est_usd 超過 1 時，上傳掃描會提醒你確認有沒有填錯（不擋）", sec)
 
     def test_env_change_section(self):
         """v3.8.14：部署後可以直接換環境變數。舊說明（換一個值也要上傳新版本、「與測試相同」勾選框）若留著，廠商會照舊流程多跑一次審核；
