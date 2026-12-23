@@ -285,6 +285,20 @@ class BuildSite(unittest.TestCase):
             body = open(os.path.join(ex, f), encoding="utf-8").read()
             self.assertEqual([w for w in banned if w in body], [], f)
 
+    def test_charge_endpoint_redirect(self):
+        """v3.8.16：付費與對話端點回轉址時平台改回 502。沒寫清楚，開發商用轉址交付結果的付費端點會整個失敗，而且能力費用照扣。"""
+        s = article(self.read("platform-interface.html"))
+        sec = strip(re.search(r'<h2 id="扣點">.*?(?=<h2\b)', s, flags=re.S).group(0))
+        self.assertIn("付費與對話端點不要回轉址，結果直接放在回應內容", sec)
+        rows = [strip(r) for r in re.findall(r"<tr[^>]*>.*?</tr>", s, flags=re.S)]
+        local = [strip(r) for r in re.findall(r"<tr[^>]*>.*?</tr>", article(self.read("local-dev.html")), flags=re.S)]
+        for name, table, key in (("平台介面 轉址列", rows, "轉址（3xx）"), ("本機開發 回應標頭列", local, "後端回應標頭")):
+            row = "".join(r for r in table if r.strip().startswith(key))
+            for w in ("301", "302", "303", "307", "308", "paid", "capabilities", "502"):
+                self.assertIn(w, row, f"{name}：{w}")
+        # 502 的閘道錯誤列也要涵蓋這個情形，開發商才查得到原因
+        self.assertTrue([r for r in rows if "服務暫時無法使用" in r and "回應被拒收" in r and "回轉址" in r])
+
     def test_env_change_section(self):
         """v3.8.14：部署後可以直接換環境變數。舊說明（換一個值也要上傳新版本、「與測試相同」勾選框）若留著，廠商會照舊流程多跑一次審核；
         沒寫失敗會改回舊值、健康檢查不驗金鑰，廠商會以為套用成功就代表金鑰正確。按鈕與狀態文字要和上架平台畫面一致。"""
