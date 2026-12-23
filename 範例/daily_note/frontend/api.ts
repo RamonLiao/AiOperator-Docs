@@ -37,6 +37,9 @@ async function call<T>(path: string, init?: RequestInit, statusText: Record<numb
     // 逾時（504）：後端自己的 504 與平台代理的 504（{"detail":"服務回應逾時"}）都可能發生在上游已被呼叫之後，
     // 一律用我們帶「可能已扣」的說明，不看 body 格式
     if (res.status === 504 && statusText[504]) throw new Error(statusText[504])
+    // 後端說當天沒有記事：標名稱讓畫面停用整理按鈕。比對後端的開頭字句，代理或閘道的 404 不算
+    if (res.status === 404 && typeof data.detail === 'string' && data.detail.startsWith('這一天還沒有記事'))
+      throw Object.assign(new Error(data.detail), { name: 'NoNote' })
     if (typeof data.detail === 'string') throw new Error(data.detail)
     const gate = gateMessage(data.detail)
     // 閘道層的 503（detail 是物件，例如 pricing_missing、charge_unavailable）：原文之後會改，

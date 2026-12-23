@@ -30,6 +30,7 @@ export default function Page({
   const reasonId = useId()
   const triggerBtn = useRef<HTMLButtonElement>(null)
   const restoreFocus = useRef(false)
+  const saveCount = useRef(0) // 儲存成功次數：整理期間存過的話，「沒有記事」的回應已過時
 
   // 開頁讀回今天已存的記事；使用者若已先開始輸入就不覆蓋。讀取失敗不擋輸入，只提示一行。
   useEffect(() => {
@@ -71,6 +72,7 @@ export default function Page({
     setSaving(true)
     try {
       await saveNote(day, text)
+      saveCount.current++
       setHasNote((cur) => ({ ...cur, [day]: true }))
       setSaved(true)
     } catch (e) {
@@ -85,12 +87,15 @@ export default function Page({
     restoreFocus.current = true
     clearErrors()
     setBusy(true)
+    const savedBefore = saveCount.current
     try {
       const result = await summarize(day)
       if (result !== null) setSummary(result) // null＝使用者取消扣點：保留原本的畫面
     } catch (e) {
       setSummary('')
       setSummaryError(message(e))
+      if (e instanceof Error && e.name === 'NoNote' && saveCount.current === savedBefore)
+        setHasNote((cur) => ({ ...cur, [day]: false }))
     } finally {
       setBusy(false)
     }
@@ -130,7 +135,7 @@ export default function Page({
           <button
             ref={triggerBtn}
             className="rounded-md bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"
-            disabled={locked || busy || !hasNote[day]}
+            disabled={locked || busy || saving || !hasNote[day]}
             aria-describedby={hasNote[day] === false ? reasonId : undefined}
             onClick={onSummarize}
           >

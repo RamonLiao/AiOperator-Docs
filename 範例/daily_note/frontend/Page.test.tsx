@@ -94,13 +94,14 @@ it('送出進行中按鈕停用，連點只送一次', async () => {
 })
 
 
-it('locked 時兩顆按鈕都停用', () => {
-  render(<Page locked={true} />)
+it('locked 時兩顆按鈕都停用', async () => {
+  // 先等整理按鈕啟用：讀回前本來就停用，不等的話守不住 locked
+  const { rerender } = render(<Page locked={false} />)
   write('有內容也不能儲存')
-  const save = screen.getByRole('button', { name: '儲存' }) as HTMLButtonElement
-  const sum = screen.getByRole('button', { name: '整理摘要（會扣點）' }) as HTMLButtonElement
-  expect(save.disabled).toBe(true)
-  expect(sum.disabled).toBe(true)
+  await waitFor(() => expect(trigger().disabled).toBe(false))
+  rerender(<Page locked={true} />)
+  expect((screen.getByRole('button', { name: '儲存' }) as HTMLButtonElement).disabled).toBe(true)
+  expect(trigger().disabled).toBe(true)
 })
 
 it('儲存進行中按鈕停用並顯示「儲存中…」，避免連點重複送出', async () => {
@@ -345,4 +346,60 @@ it('換日之後重新判斷：新的一天讀回前不能按，沒有記事就�
   await screen.findByText(NO_NOTE)
   expect(trigger().disabled).toBe(true)
   expect(api.getNote).toHaveBeenLastCalledWith('2026-12-08')
+})
+
+it('儲存進行中不能整理：此時整理到的是舊內容，照樣扣點', async () => {
+  let done!: () => void
+  vi.mocked(api.saveNote).mockReturnValue(new Promise<void>((r) => (done = r)))
+  render(<Page locked={false} />)
+  await waitFor(() => expect(trigger().disabled).toBe(false))
+  write('改過的內容')
+  fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+  expect(trigger().disabled).toBe(true)
+  fireEvent.click(trigger())
+  expect(api.summarize).not.toHaveBeenCalled()
+  done()
+  await screen.findByText('已儲存')
+  expect(trigger().disabled).toBe(false)
+})
+
+const noNoteError = () => Object.assign(new Error('這一天還沒有記事。請先在步驟一儲存內容，再整理摘要。'), { name: 'NoNote' })
+
+it('整理回「當天沒有記事」後停用並說明原因，儲存成功才再啟用', async () => {
+  // 為什麼重要：讀取失敗時按鈕是開著的；已知沒有記事還讓人按，每按一次都先被要求確認扣點
+  vi.mocked(api.getNote).mockRejectedValue(new Error('x'))
+  vi.mocked(api.summarize).mockRejectedValue(noNoteError())
+  vi.mocked(api.saveNote).mockResolvedValue()
+  render(<Page locked={false} />)
+  await run()
+  await screen.findByText(NO_NOTE)
+  expect(trigger().disabled).toBe(true)
+  write('補寫')
+  fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+  await screen.findByText('已儲存')
+  expect(trigger().disabled).toBe(false)
+  expect(screen.queryByText(NO_NOTE)).toBeNull()
+})
+
+it('其他整理失敗不停用按鈕', async () => {
+  vi.mocked(api.summarize).mockRejectedValue(new Error('摘要服務暫時無法使用'))
+  render(<Page locked={false} />)
+  await run()
+  await screen.findByRole('alert')
+  expect(trigger().disabled).toBe(false)
+  expect(screen.queryByText(NO_NOTE)).toBeNull()
+})
+
+it('整理期間已儲存成功：較晚回來的「沒有記事」不停用按鈕', async () => {
+  let fail!: (e: Error) => void
+  vi.mocked(api.summarize).mockReturnValue(new Promise<string>((_r, j) => (fail = j)))
+  vi.mocked(api.saveNote).mockResolvedValue()
+  render(<Page locked={false} />)
+  await run()
+  write('整理期間存的')
+  fireEvent.click(screen.getByRole('button', { name: '儲存' }))
+  await screen.findByText('已儲存')
+  fail(noNoteError())
+  await screen.findByRole('alert')
+  expect(trigger().disabled).toBe(false)
 })

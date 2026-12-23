@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import routerPy from '../backend/router.py?raw'
 import { getNote, saveNote, summarize } from './api'
 
 const TOO_LONG = '這天的內容太長，無法儲存。請刪減內容後再儲存。'
@@ -96,4 +97,21 @@ it('summarize：charge_declined 回 null，不當錯誤', async () => {
 it('summarize：其他 428 仍是錯誤', async () => {
   reply(428, { detail: { reason: 'something_else', message: '請重新整理頁面' } })
   await expect(summarize('2026-12-06')).rejects.toThrow('請重新整理頁面')
+})
+
+// 為什麼重要：畫面靠這個錯誤名稱停用整理按鈕；代理或閘道的 404（路徑不對）不能被當成「沒有記事」
+const NO_NOTE_DETAIL = '這一天還沒有記事。請先在步驟一儲存內容，再整理摘要。'
+
+it('summarize：當天沒有記事的 404 標成 NoNote，訊息照後端', async () => {
+  expect(routerPy).toContain(NO_NOTE_DETAIL) // 後端改字時這裡要跟著改
+  reply(404, { detail: NO_NOTE_DETAIL })
+  await expect(summarize('2026-12-06')).rejects.toMatchObject({ name: 'NoNote', message: NO_NOTE_DETAIL })
+})
+
+it.each([
+  ['代理的 404', { detail: '找不到' }],
+  ['閘道的 404', { detail: { reason: 'not_found', message: '找不到這個項目' } }],
+])('summarize：%s 不是 NoNote', async (_name, body) => {
+  reply(404, body)
+  await expect(summarize('2026-12-06')).rejects.toMatchObject({ name: 'Error' })
 })
