@@ -229,6 +229,43 @@ class BuildSite(unittest.TestCase):
             self.assertIn("在上架平台的項目頁查看", u, p)
             self.assertNotIn("取得金鑰那一步", u, p)
 
+    def test_external_api_section(self):
+        """v3.8.14：自帶金鑰的範例原本只有 LLM，廠商會以為其他外部 API 不能接。〈對外連線〉要有一般外部 API 的完整做法：
+        宣告網域、列金鑰、費用歸屬、失敗不回 2xx（回 2xx 會扣點）、對方不是 HTTPS 443 時怎麼辦。"""
+        s = self.read("platform-interface.html")
+        t = strip(article(s))
+        i = t.index("平台能力沒有涵蓋的服務")
+        sec = t[i: t.index("執行環境", i)]
+        for w in ("allow: [api.example.com]", "EXAMPLE_API_KEY=", "kind: paid, est_usd: 0.01", "外部服務的費用由你負擔",
+                  "整個請求最多 60 秒", "不要回 2xx", "沒有網路的環境", "443 以外的 port", "架一層 HTTPS API"):
+            self.assertIn(w, sec, w)
+        m = re.search(r'href="#([^"]+)"[^>]*>呼叫其他外部 API</a>', article(s))
+        self.assertTrue(m, "用途列缺少連到本節的連結")
+        self.assertIn(f'id="{m.group(1)}"', s)
+
+    def test_env_change_section(self):
+        """v3.8.14：部署後可以直接換環境變數。舊說明（換一個值也要上傳新版本、「與測試相同」勾選框）若留著，廠商會照舊流程多跑一次審核；
+        沒寫失敗會改回舊值、健康檢查不驗金鑰，廠商會以為套用成功就代表金鑰正確。按鈕與狀態文字要和上架平台畫面一致。"""
+        s = self.read("platform-flow.html")
+        t = strip(article(s))
+        i = t.index("項目部署後要換金鑰或其他設定值")
+        sec = t[i: t.index("平台為這個項目建立專屬的執行環境", i)]
+        for w in ("修改測試的值", "修改正式的值", "套用到測試機", "套用到正式機", "確定套用", "套用中", "套用失敗，沿用舊值",
+                  "不會檢查金鑰是否正確", "只有上傳這個項目的帳號", "一次只能有一筆", "無法確認套用結果"):
+            self.assertIn(w, sec, w)
+        for w in ("同測試機", "同正式機當前值", "填寫新值"):
+            self.assertIn(w, t, w)
+        # 項目名稱連到最新版；沒寫「查看已上架版本」這個入口，會找不到正式環境的修改處
+        self.assertIn("要在已上架版本的項目頁修改", sec)
+        self.assertIn("查看已上架版本", sec)
+        self.assertNotIn("請先留下已上架版本的項目頁網址", sec)
+        for w in ("與測試相同", "沒有只改單一值的入口", "環境變數都不能再改", "正式環境接收功能還在開發"):
+            self.assertNotIn(w, t, w)
+        for page in ("platform-flow.html", "platform-interface.html"):
+            m = re.search(r'href="(?:platform-flow\.html)?#([^"]+)"[^>]*>已部署後修改環境變數</a>', article(self.read(page)))
+            self.assertTrue(m, page)
+            self.assertIn(f'id="{m.group(1)}"', s, page)
+
     def test_pick_section(self):
         """v3.8.12／v3.8.13：〈本機開發〉有 npm run pick 說明。指令格式、`--` 不能省、15 種能力、錯誤訊息要與新手包 shell-v0.3.0 實際輸出一致；
         少了其中之一，廠商會照 README 的單行例子漏掉 `--`，或不知道錯誤訊息怎麼處理。
