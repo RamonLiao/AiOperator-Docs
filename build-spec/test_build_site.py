@@ -296,6 +296,12 @@ class BuildSite(unittest.TestCase):
             row = "".join(r for r in table if r.strip().startswith(key))
             for w in ("301", "302", "303", "307", "308", "paid", "capabilities", "502"):
                 self.assertIn(w, row, f"{name}：{w}")
+        # 本機預覽也擋：例外寫在本機欄、平台欄是「同左」，否則開發商會以為本機過了、只有平台會擋
+        cells = [strip(c) for r in re.findall(r"<tr[^>]*>.*?</tr>", article(self.read("local-dev.html")), flags=re.S)
+                 if strip(r).strip().startswith("後端回應標頭") for c in re.findall(r"<td[^>]*>(.*?)</td>", r, flags=re.S)]
+        self.assertEqual(len(cells), 3)
+        self.assertIn("308", cells[1])
+        self.assertEqual(cells[2].strip(), "同左")
         # 502 的閘道錯誤列也要涵蓋這個情形，開發商才查得到原因
         self.assertTrue([r for r in rows if "服務暫時無法使用" in r and "回應被拒收" in r and "回轉址" in r])
 
