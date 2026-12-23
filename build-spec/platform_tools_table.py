@@ -36,7 +36,7 @@ RELINK = "請使用者依 `message` 到平台處理連線後，重新操作"
 TOOL = "照實告訴使用者 `message`，請他重新操作；不要自動重做"
 
 # 文件先寫、platform-tools.json 還沒匯出的錯誤碼 → 平台訊息。JSON 有了之後以 JSON 為準，這裡可以刪
-PENDING_ERRORS = {"content_too_large": "內容太多，請分批"}
+PENDING_ERRORS = {"content_too_large": "內容太多"}
 # 回應不附 message 的錯誤碼（表內的「意思」仍寫出來）
 NO_MESSAGE = ("forbidden_source", "invalid_token")
 
@@ -55,7 +55,7 @@ HOW = {
     "connection_relink": ("結果", RELINK),
     "connection_retry": ("結果", LATER),
     "connection_unavailable": ("結果", LATER),
-    "content_too_large": ("結果", "沒有開單。請使用者分批（例如分幾次存）"),
+    "content_too_large": ("結果", "沒有開單。寄信時請使用者縮短內文或減少欄位；其他工具請分批（例如分幾次存）"),
     "content_changed": ("409", "沒有執行。請使用者重新操作（重新開單）"),
     "declined": ("409", "沒有執行。告訴模型使用者取消了，不要再叫一次"),
     "decode_blocked": ("結果", "停止重送，請使用者稍後再試"),
@@ -67,7 +67,7 @@ HOW = {
     "google_auth_required": ("結果", RELINK),
     "in_progress": ("409", "每 3 秒用同一個 `confirm_id` 重查；不要重新開單"),
     "insufficient_points": ("結果", "開單前（不跳框）或確認後執行時回，都沒有執行。請使用者儲值後重新操作"),
-    "invalid_args": ("結果", "把 `message` 交給模型修正參數"),
+    "invalid_args": ("結果", "把 `message` 交給模型修正參數。`message` 可能含英文技術訊息，給使用者只寫「參數不正確」"),
     "invalid_body": ("422", FIX + "：body 只能帶 `name`、`args`，或單獨的 `confirm_id`"),
     "invalid_token": ("401", "帶這次請求收到的 `X-Aip-Callback-Token`，不能跨請求保存"),
     "item_not_enabled": ("403", GATE + "。確認之後公司被取消開通時回這個；沒開通時直接呼叫回的是 `unknown_tool`"),

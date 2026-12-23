@@ -925,7 +925,7 @@ class BuildSite(unittest.TestCase):
         少任何一句，做出的項目會叫使用者重做已完成的動作，或改錯人的資料。"""
         t = strip(self._tools_html())
         for w in ("已完成，但內容無法顯示，請到原本的地方查看，不要重做", "timeout=135", "還不確定有沒有完成，請按「繼續」查結果，先不要重新整理",
-                  "只能用不帶 owner 查到的 _row", "每位員工最多 5000 筆", "沒有總上限", "404 unknown_tool", "403 item_not_enabled",
+                  "查別人或全公司時，列裡沒有 _row；owner 填自己的員工編號時仍會有", "縮短內文或減少欄位", "每位員工最多 5000 筆", "沒有總上限", "404 unknown_tool", "403 item_not_enabled",
                   'body.get("message") or "工具暫時無法使用"', "文件自 v3.10.0 收錄，平台尚未開放", "不能送審", "content_too_large",
                   "平台仍會再跳確認框", "result_line", "模型可能說錯"):
             self.assertIn(w, t, w)
@@ -956,6 +956,19 @@ class BuildSite(unittest.TestCase):
             got = line("寄信", {"ok": True, "data": {}, "summary": {"status": status, "text": "已寄 0 封"}})
             self.assertTrue(got.startswith(head), status)
             self.assertIn("已寄 0 封", got)
+
+    def test_platform_tools_invalid_args_line(self):
+        """invalid_args 的 message 可能是英文技術訊息：使用者只看「參數不正確」，細節只給模型修參數。"""
+        code = re.search(r"<!-- loop: backend/router.py -->\n\n```python\n(.*?)^```", self._tools_md(),
+                         flags=re.S | re.M).group(1)
+        wanted = [n for n in ast.parse(code).body
+                  if (isinstance(n, ast.FunctionDef) and n.name in ("result_line", "shorten"))
+                  or (isinstance(n, ast.Assign) and n.targets[0].id in ("UNSURE", "LABELS"))]
+        ns = {"json": json, "OUTPUT_MAX": 4000}
+        exec(compile(ast.Module(body=wanted, type_ignores=[]), "router", "exec"), ns)
+        bad = {"ok": False, "error": {"code": "invalid_args", "message": "參數不正確：'cards' is a required property"}}
+        self.assertEqual(ns["result_line"]("存進通訊錄", bad), "沒有執行：存進通訊錄。參數不正確")
+        self.assertIn("required property", ns["shorten"](bad, ""))
 
     def test_platform_tools_limits_and_timeouts(self):
         """上限、時限、截斷規則寫錯，開發商會把讀取放在撐不到的端點、或以為被截掉的內容已完整寫入。"""
