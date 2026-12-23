@@ -970,6 +970,38 @@ class BuildSite(unittest.TestCase):
         self.assertEqual(ns["result_line"]("存進通訊錄", bad), "沒有執行：存進通訊錄。參數不正確")
         self.assertIn("required property", ns["shorten"](bad, ""))
 
+    def _tools_block(self, group, name):
+        return re.search(rf"<!-- {group}: {re.escape(name)} -->\n\n```\w+\n(.*?)^```", self._tools_md(),
+                         flags=re.S | re.M).group(1)
+
+    def test_platform_tools_blind_test_fixes(self):
+        """盲測卡點。斷線後「繼續」是新請求，後端不知道先前掉過回應就會把做過的事說成沒有執行，使用者再做一次。"""
+        t = strip(self._tools_html())
+        for w in ("lost: true", "不用 AI 的項目", "404 unknown_tool", "一批一張確認單", "完成到第幾批", "不要一次開多張",
+                  "先不要重新整理", "只存 confirm_id 與動作名稱", "不跳框，直接回 approved", "才有 150 秒", "npm run new",
+                  "保留 pytest"):
+            self.assertIn(w, t, w)
+        self.assertEqual(re.findall(r"^<!-- form: (\S+) -->\n\n```", self._tools_md(), flags=re.M),
+                         ["manifest.yaml", "ops.yaml", "backend/router.py", "frontend/Page.tsx"])
+        for name in ("backend/router.py",):
+            self.assertIn("lost", self._tools_block("loop", name))
+        self.assertIn("lost: true", self._tools_block("loop", "frontend/Page.tsx"))
+        code = self._tools_block("form", "backend/router.py")
+        keep = [n for n in ast.parse(code).body
+                if (isinstance(n, ast.FunctionDef) and n.name in ("why", "outcome"))
+                or (isinstance(n, ast.Assign) and n.targets[0].id in ("NOT_OPEN", "UNSURE_LINE", "UNSURE", "NOT_RUN", "LABELS"))]
+        ns = {}
+        exec(compile(ast.Module(body=keep, type_ignores=[]), "router", "exec"), ns)
+        refused = (403, {"error": "tools_disabled", "message": "平台工具目前停用中"})
+        self.assertIn("沒有執行", ns["outcome"](*refused, False)["line"])
+        for status, body, lost in ((*refused, True), (404, {"error": "unknown_tool"}, True), (410, {"error": "confirm_expired"}, False)):
+            got = ns["outcome"](status, body, lost)
+            self.assertFalse(got["done"])
+            self.assertIn("結果不明", got["line"], body)
+        self.assertIn("沒有執行", ns["outcome"](409, {"error": "declined"}, True)["line"])
+        for status, done in (("done", True), ("partial", False), ("unknown", False)):
+            self.assertIs(ns["outcome"](200, {"ok": True, "summary": {"status": status, "text": "x"}}, False)["done"], done)
+
     def test_platform_tools_limits_and_timeouts(self):
         """上限、時限、截斷規則寫錯，開發商會把讀取放在撐不到的端點、或以為被截掉的內容已完整寫入。"""
         t = strip(self._tools_html())
