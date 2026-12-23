@@ -343,8 +343,11 @@ class BuildSite(unittest.TestCase):
         s = article(self.read("platform-interface.html"))
         sec = strip(re.search(r'<h3 id="免費端點">.*?(?=<h[23]\b)', s, flags=re.S).group(0))
         for w in ["points: 0", "不跳確認框", "不扣點", "同時", "不能與 cap_est_usd 同時填", "llm、search、fetch、ocr、places",
-                  "paid_capability_in_free_endpoint", "黃頁查詢", "est_usd: 0 不算免費", "POST、PUT、PATCH、DELETE", "轉址到會收費的端點"]:
+                  "paid_capability_in_free_endpoint", "不收費的動作一般直接用 read／write", "平台另外通知", "est_usd: 0 不算免費", "POST、PUT、PATCH、DELETE", "轉址到會收費的端點"]:
             self.assertIn(w, sec, w)
+        # 黃頁查詢未對開發商開放：拿它舉例，開發商會照著做出用不了的項目
+        self.assertNotIn("黃頁", sec)
+        self.assertNotIn("status.html", re.search(r'<h3 id="免費端點">.*?(?=<h[23]\b)', s, flags=re.S).group(0))
         rows = [strip(r).split() for r in re.findall(r"<tr[^>]*>.*?</tr>", s, flags=re.S)]
         self.assertTrue([r for r in rows if r[:2] == ["403", "paid_capability_in_free_endpoint"]], "能力錯誤碼表缺這一列")
         for page in ("package-fields.html", "first-item.html", "local-dev.html"):
