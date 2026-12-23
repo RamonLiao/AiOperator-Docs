@@ -312,7 +312,7 @@ class BuildSite(unittest.TestCase):
             return strip(re.search(rf'<h2 id="{hid}">.*?(?=<h2\b|<div class="pager">)', article(self.read(page)), flags=re.S).group(0))
         sec = section("platform-interface.html", "扣點")
         for w in ["points: 5", "直接扣 5 點", "est_usd: 0.1", "依平台匯率換算", "二選一", "兩個都填或都沒填", "100000", "最多 3 位小數",
-                  "只有 paid 端點可以填", "只在後端回 2xx 時收", "扣點結果請看餘額", "下次會再問", "轉址到 paid 端點"]:
+                  "只有 paid 端點可以填", "只在後端回 2xx 時收", "扣點結果請看餘額", "下次會再問", "轉址到會收費的端點"]:
             self.assertIn(w, sec, w)
         # 查無結果要怎麼不收費：少了這段，開發商回 2xx 加「查無結果」，使用者照樣被收固定費用
         for w in ["沒有成功完成時不扣項目費；如有使用平台的 AI、搜尋等能力，已使用的費用仍會計算", "回非 2xx 就不收固定費用",
@@ -342,7 +342,7 @@ class BuildSite(unittest.TestCase):
         或在免費端點呼叫收費能力拿到 403；把 est_usd: 0 當免費也會照樣跳框。"""
         s = article(self.read("platform-interface.html"))
         sec = strip(re.search(r'<h3 id="免費端點">.*?(?=<h[23]\b)', s, flags=re.S).group(0))
-        for w in ["points: 0", "不跳確認框", "不扣點", "同時", "不能與 cap_est_usd 同時填", "llm、search、fetch、ocr、places",
+        for w in ["points: 0", "不跳確認框", "不扣點", "paid_in_flight", "不能與 cap_est_usd 同時填", "llm、search、fetch、ocr、places",
                   "paid_capability_in_free_endpoint", "不收費的動作一般直接用 read／write", "平台另外通知", "est_usd: 0 不算免費", "POST、PUT、PATCH、DELETE", "轉址到會收費的端點"]:
             self.assertIn(w, sec, w)
         # 黃頁查詢未對開發商開放：拿它舉例，開發商會照著做出用不了的項目
@@ -370,10 +370,32 @@ class BuildSite(unittest.TestCase):
         t = strip(local)
         for w in ["5 點＋US$0.005", "不會因為固定點數不夠回 402"]:
             self.assertIn(w, t, w)
-        for w in ["不加引號", "不可寫 null"]:
+        for w in ["不加引號", "不要寫空值"]:
             row = [strip(r) for r in re.findall(r"<tr[^>]*>.*?</tr>", article(self.read("package-fields.html")), flags=re.S)
                    if strip(r).strip().startswith("endpoints[].points")]
             self.assertIn(w, "".join(row), w)
+
+    def test_charge_review_wording(self):
+        """v3.8.16 審查：免費端點不跳框、不能呼叫收費能力，別處的舊句沒排除它，開發商照做會拿到 403；
+        項目合計上限沒寫，高流量查詢會被放在免費端點；轉址到對話端點同樣會收費。"""
+        api = strip(article(self.read("platform-interface.html")))
+        first = strip(self.read("first-item.html"))
+        local = strip(self.read("local-dev.html"))
+        for w in ["想固定收幾點（用到平台能力時，能力費另計）", "想以美元定價", "同一項目所有使用者合計的同時請求數也有上限",
+                  "高流量查詢請用 read", "一次只能進行一個平台能力呼叫", "（宣告 capabilities 的 write 除外）",
+                  "會收費的端點（付費端點，或宣告 capabilities 的對話端點）"]:
+            self.assertIn(w, api, w)
+        self.assertNotIn("沒用到平台能力、想收固定點數", api)
+        for w in ["其他端點轉址到 paid 端點也回 502", "轉址到 paid 端點時平台同樣回 502", "轉址到付費端點"]:
+            self.assertNotIn(w, api, w)
+        for name, t in (("first-item", first), ("local-dev", local)):
+            self.assertIn("只能在 paid 端點（免費端點除外）", t, name)
+            self.assertNotIn("只能在 paid 端點，", t, name)
+        self.assertIn("送出 paid 請求時（points: 0 的免費端點除外）", first)
+        self.assertIn("points 的固定點數顯示點數", first)
+        rows = [strip(r) for r in re.findall(r"<tr[^>]*>.*?</tr>", article(self.read("platform-interface.html")), flags=re.S)]
+        frame = [r for r in rows if r.split()[:1] == ["429"] and "busy（平台）" in r and "too_many_requests" in r]
+        self.assertTrue(frame and "本機預覽" in frame[0], "格式三缺外框同時請求過多的 429")
 
     def test_env_change_section(self):
         """v3.8.14：部署後可以直接換環境變數。舊說明（換一個值也要上傳新版本、「與測試相同」勾選框）若留著，廠商會照舊流程多跑一次審核；
