@@ -353,6 +353,28 @@ class BuildSite(unittest.TestCase):
         for page in ("package-fields.html", "first-item.html", "local-dev.html"):
             self.assertIn("points: 0", strip(self.read(page)), page)
 
+    def test_free_endpoint_limit_and_starter_behavior(self):
+        """v3.8.16：免費端點有使用上限、本機預覽不模擬；少了這些，開發商本機全過、上線後頁面連續重送拿到一串 429。
+        沒宣告 cap_est_usd 卻用到能力，「不再詢問」每次都失效；預覽的固定點數顯示與欄位寫法要和新手包一致。"""
+        s = article(self.read("platform-interface.html"))
+        free = strip(re.search(r'<h3 id="免費端點">.*?(?=<h[23]\b)', s, flags=re.S).group(0))
+        for w in ["有上限", "429 too_many_requests", "Retry-After", "稍後重試", "不要自動連續重送"]:
+            self.assertIn(w, free, w)
+        self.assertIsNone(re.search(r"\d+\s*(個|次)", free.replace("429", "")), "上限數字可能調整，不寫確切值")
+        rows = [strip(r).split() for r in re.findall(r"<tr[^>]*>.*?</tr>", s, flags=re.S)]
+        self.assertTrue([r for r in rows if r[:2] == ["429", "too_many_requests"]], "閘道錯誤表缺 429 too_many_requests")
+        self.assertIn("建議有用到能力就填 cap_est_usd", strip(s))
+        local = article(self.read("local-dev.html"))
+        lrows = [strip(r) for r in re.findall(r"<tr[^>]*>.*?</tr>", local, flags=re.S)]
+        self.assertTrue([r for r in lrows if "免費端點" in r and "不模擬" in r and "too_many_requests" in r], "差異表缺免費端點上限")
+        t = strip(local)
+        for w in ["5 點＋US$0.005", "不會因為固定點數不夠回 402"]:
+            self.assertIn(w, t, w)
+        for w in ["不加引號", "不可寫 null"]:
+            row = [strip(r) for r in re.findall(r"<tr[^>]*>.*?</tr>", article(self.read("package-fields.html")), flags=re.S)
+                   if strip(r).strip().startswith("endpoints[].points")]
+            self.assertIn(w, "".join(row), w)
+
     def test_env_change_section(self):
         """v3.8.14：部署後可以直接換環境變數。舊說明（換一個值也要上傳新版本、「與測試相同」勾選框）若留著，廠商會照舊流程多跑一次審核；
         沒寫失敗會改回舊值、健康檢查不驗金鑰，廠商會以為套用成功就代表金鑰正確。按鈕與狀態文字要和上架平台畫面一致。"""
