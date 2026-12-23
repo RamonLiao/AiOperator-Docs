@@ -24,12 +24,14 @@ function gateMessage(detail: unknown): string | undefined {
   return typeof m === 'string' ? m : undefined
 }
 
+// 使用者在平台的扣點確認框按了取消（或沒按逾時）
+class ChargeDeclined extends Error {}
+
 async function call<T>(path: string, init?: RequestInit, statusText: Record<number, string> = {}): Promise<T> {
   const res = await fetch('/v1/vendor/daily_note' + path, init)
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
-    // 使用者在平台的扣點確認框按了取消（或沒按逾時）：不是失敗，回 null 讓畫面回到原狀
-    if (res.status === 428 && data.detail?.reason === 'charge_declined') return null as T
+    if (res.status === 428 && data.detail?.reason === 'charge_declined') throw new ChargeDeclined()
     // 請求上限（閘道）與單筆上限（後端 KV）同一句文案：任何 413 都顯示「內容太長」，不看 body 格式
     if (res.status === 413 && path === '/note') throw new Error(TOO_LONG)
     // 逾時（504）：後端自己的 504 與平台代理的 504（{"detail":"服務回應逾時"}）都可能發生在上游已被呼叫之後，
@@ -68,6 +70,11 @@ export async function saveNote(day: string, text: string): Promise<void> {
 
 // null＝使用者沒有確認扣點。確認框與點數由平台顯示，這裡只要送出
 export async function summarize(day: string): Promise<string | null> {
-  const data = await call<{ summary: string } | null>('/summary', json('POST', { day }), SUMMARY_STATUS_TEXT)
-  return data ? data.summary : null
+  try {
+    const data = await call<{ summary: string }>('/summary', json('POST', { day }), SUMMARY_STATUS_TEXT)
+    return data.summary
+  } catch (e) {
+    if (e instanceof ChargeDeclined) return null // 不是失敗，讓畫面回到原狀
+    throw e
+  }
 }

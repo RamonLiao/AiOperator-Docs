@@ -265,12 +265,15 @@ class BuildSite(unittest.TestCase):
         for w in ["平台會跳出確認框", "項目不要顯示點數", "（會扣點）", "charge_declined", "已取消，沒有扣點", "60 秒", "paid_in_flight",
                   "這個頁面不再詢問", "連續取消 3 次", "付費 GET", "240 秒", "重新打包", "這個項目的對話會依用量扣點", "不取代"]:
             self.assertIn(w, sec, w)
+        # 開發商照錯誤碼表寫處理分支；少了 428，使用者取消會落到「操作失敗」
+        rows = [strip(r) for r in re.findall(r"<tr[^>]*>.*?</tr>", s, flags=re.S)]
+        self.assertTrue([r for r in rows if r.split()[:2] == ["428", "charge_declined"]], "閘道錯誤表缺 428 charge_declined")
         self.assertIn("項目不要顯示點數", strip(self.read("page-ui.html")))
         local = strip(self.read("local-dev.html"))
         for w in ["確認框", "金額用 US$", "charge_declined"]:
             self.assertIn(w, local, w)
         # 全站不得再要求項目自己顯示金額或做扣點確認（修訂紀錄是歷史，不查）
-        old = ["確認金額", "畫面須說明「依用量扣點」", "扣點前，先讓使用者", "寫到外部或扣點"]
+        old = ["確認金額", "畫面須說明「依用量扣點」", "扣點前", "寫到外部或扣點", "預估金額", "顯示預估"]
         for p in sorted(glob.glob(os.path.join(self.site, "*.html"))):
             if os.path.basename(p) == "changelog.html":
                 continue
