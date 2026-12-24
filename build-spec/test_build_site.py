@@ -263,7 +263,8 @@ class BuildSite(unittest.TestCase):
         s = article(self.read("platform-interface.html"))
         sec = strip(re.search(r'<h2 id="扣點">.*?(?=<h2\b)', s, flags=re.S).group(0))
         for w in ["平台會跳出確認框", "項目不要顯示點數", "（會扣點）", "charge_declined", "已取消，沒有扣點", "60 秒", "paid_in_flight",
-                  "這個頁面不再詢問", "連續取消 3 次", "付費 GET", "240 秒", "重新打包", "這個項目的對話會依用量扣點", "不取代"]:
+                  "這個頁面不再詢問", "連續取消 3 次", "付費 GET", "240 秒", "重新打包", "這個項目的對話會依用量扣點", "不取代",
+                  "不計入下一列的連續取消", "result_unknown", "不可自動重送"]:   # 沒寫 result_unknown，項目可能自動重送而重複扣點
             self.assertIn(w, sec, w)
         # 開發商照錯誤碼表寫處理分支；少了 428，使用者取消會落到「操作失敗」
         rows = [strip(r) for r in re.findall(r"<tr[^>]*>.*?</tr>", s, flags=re.S)]
