@@ -94,6 +94,13 @@ it('summarize：charge_declined 回 null，不當錯誤', async () => {
   await expect(summarize('2026-12-06')).resolves.toBeNull()
 })
 
+it.each([502, 503, 504])('summarize：平台說結果不明（%s）→ 顯示平台的說明，不說「不會扣點」', async (status) => {
+  // 為什麼重要：可能已扣點；說「不會扣點，請稍後再試」會讓使用者重按而重複扣點
+  const message = '沒有收到完整回應，不確定有沒有執行或扣點。請先查看點數餘額與結果，再決定要不要重試。'
+  reply(status, { detail: { reason: 'result_unknown', message } })
+  await expect(summarize('2026-12-06')).rejects.toThrow(message)
+})
+
 it('summarize：其他 428 仍是錯誤', async () => {
   reply(428, { detail: { reason: 'something_else', message: '請重新整理頁面' } })
   await expect(summarize('2026-12-06')).rejects.toThrow('請重新整理頁面')
