@@ -32,6 +32,9 @@ async function call<T>(path: string, init?: RequestInit, statusText: Record<numb
   const data = await res.json().catch(() => ({}))
   if (!res.ok) {
     if (res.status === 428 && data.detail?.reason === 'charge_declined') throw new ChargeDeclined()
+    // 平台說結果不明（確認後沒收到完整回應）：可能已執行並扣點，說明原樣顯示，不可落到下面的「不會扣點」
+    const unknown = data.detail?.reason === 'result_unknown' ? gateMessage(data.detail) : undefined
+    if (unknown) throw new Error(unknown)
     // 請求上限（閘道）與單筆上限（後端 KV）同一句文案：任何 413 都顯示「內容太長」，不看 body 格式
     if (res.status === 413 && path === '/note') throw new Error(TOO_LONG)
     // 逾時（504）：後端自己的 504 與平台代理的 504（{"detail":"服務回應逾時"}）都可能發生在上游已被呼叫之後，
