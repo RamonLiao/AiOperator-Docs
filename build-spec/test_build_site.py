@@ -249,7 +249,7 @@ class BuildSite(unittest.TestCase):
         對話中再叫付費工具就被擋；少了「重送不重做」則會重複寄信。"""
         docs = os.path.join(DOCS, "入門")
         api = open(os.path.join(docs, "平台介面.md"), encoding="utf-8").read()
-        for w in ["### 工具呼叫", "### 在 write 端點使用 llm", "capabilities: [llm]", "/v1/capabilities/<能力>", "function_call_output",
+        for w in ["### 工具呼叫", "### 在 write 端點使用平台能力", "capabilities: [llm]", "/v1/capabilities/<能力>", "function_call_output",
                   "capability_not_declared", "US$0.5", "120000", "`call_id` 重送時不再執行", "`aip_` 開頭"]:
             self.assertIn(w, api, w)
         self.assertIn("`endpoints[].capabilities`", open(os.path.join(docs, "封包欄位定義.md"), encoding="utf-8").read())
@@ -1236,20 +1236,66 @@ class BuildSite(unittest.TestCase):
         self.assertIn("本機預覽不會遇到", why["Google 帳號連線有多個，請先在設定選擇要使用的帳號"])
 
     def test_llm_model_default_and_allowed(self):
-        """v3.6.1：開發商要從〈平台介面〉看得到 llm 的預設模型、可指定的模型、清單外怎麼回；與本機開發頁列的模型一致。"""
+        """開發商要看得到預設模型、可指定的模型、清單外怎麼回，想固定模型要寫明 model；與本機開發頁（能力表產生）一致。"""
         s = self.read("platform-interface.html")
-        row = strip(re.search(r"<tr[^>]*>\s*<td><code>llm</code></td>.*?</tr>", s, flags=re.S).group(0))
-        self.assertNotIn("可省略（使用平台預設）", row)
-        self.assertEqual(row.count("gpt-5.6-luna"), 2, row)      # 可指定清單與預設各寫一次
-        for w in ["可指定的模型目前只有 gpt-5.6-luna", "平台預設模型（目前是 gpt-5.6-luna）", "400 model_not_allowed"]:
-            self.assertIn(w, row, w)
+        models = {"gpt-6-luna", "gpt-5.6-luna", "gpt-6.1-terra"}
         t = strip(s)
-        for w in ["平台不會改用預設模型", "可指定的模型與預設模型可能調整", "以回應的 model 欄為準"]:
+        for w in ["省略 model 時使用預設模型 gpt-6-luna", "想固定用某個模型，就在每次呼叫寫明 model", "400 model_not_allowed",
+                  "平台不會改用預設模型", "可指定的模型與預設模型可能調整", "以回應的 model 欄為準"]:
             self.assertIn(w, t, w)
-        # 兩頁寫的模型要一致（本機開發頁的清單由開發新手包能力表產生）
         local = strip(self.read("local-dev.html"))
-        self.assertIn("llm 可用模型：gpt-5.6-luna（省略 model → gpt-5.6-luna）", local)
-        self.assertEqual(set(re.findall(r"gpt-[0-9][\w.-]*", t)), {"gpt-5.6-luna"})
+        self.assertIn("llm 可用模型：gpt-6-luna、gpt-5.6-luna、gpt-6.1-terra（省略 model → gpt-6-luna）", local)
+        self.assertEqual(set(re.findall(r"gpt-[0-9][\w.-]*[a-z]", t)), models)
+
+    def _section(self, title):
+        src = open(os.path.join(DOCS, "入門", "平台介面.md"), encoding="utf-8").read()
+        return re.search(rf"^### {title}\n(.*?)(?=^##)", src, flags=re.S | re.M).group(1)
+
+    def test_llm_model_section(self):
+        """舊版本仍是 4000、純文字仍是 60000：漏寫的話，開發商照 16000／120000 設計，上線後輸出被截、請求被拒。"""
+        t = self._section("選模型、推理強度與輸出上限")
+        for w in ["`none`、`low`、`medium`、`high`", "上限 16000 只適用重新上傳並上架的版本", "仍以 4000 計", "省略時是 4000",
+                  "不延續先前的推理", "/v1/capabilities/llm/models", "每次請求最多 5 次", "純文字仍是 60000", "local-dev.html#平台能力表"]:
+            self.assertIn(w, t, w)
+
+    def test_llm_image_section(self):
+        t = self._section("看圖")
+        for w in ["256 KB", "aiop.upload", "(#檔案存放)", "最多 4 張", "5 MiB", "image/png", "image/jpeg", "每一輪都重複計費", "去掉拍攝資訊"]:
+            self.assertIn(w, t, w)
+        self.assertNotIn("圖片與檔案不支援", open(os.path.join(DOCS, "入門", "平台介面.md"), encoding="utf-8").read())
+
+    def test_write_endpoint_capabilities(self):
+        """網址與查詢限制漏寫，對話項目上線後抓網頁一律被擋；user_message 放了模型內容，限制就失效。"""
+        t = self._section("對話端點抓網頁")
+        for w in ["url_not_allowed", "user_message", "只放使用者親手輸入的文字", "24 小時", "不要交給模型抄寫", "同一位使用者與同一個項目",
+                  "須先經 `search`", "新的 `ref`"]:
+            self.assertIn(w, t, w)
+        t = self._section("對話端點的搜尋與地點查詢")
+        for w in ["Email", "台灣手機號碼", "身分證字號", "400 `personal_data_in_query`", "2026-09-15"]:
+            self.assertIn(w, t, w)
+        t = self._section("在 write 端點使用平台能力")
+        for w in ["`llm`、`search`、`fetch`、`places`、`ocr`", "(#對話端點抓網頁)", "(#對話端點的搜尋與地點查詢)", "(#費用)"]:
+            self.assertIn(w, t, w)
+        fields = open(os.path.join(DOCS, "入門", "封包欄位定義.md"), encoding="utf-8").read()
+        self.assertNotIn("目前只有 `llm`", fields)
+        self.assertIn("platform-interface.html#在-write-端點使用平台能力", fields)
+
+    def test_capability_errors_and_fees(self):
+        t = self._section("能力錯誤的處理")
+        for w in ["model_not_allowed", "model_unsupported", "model_retired", "input_too_long", "bad_image", "image_too_large",
+                  "body_timeout", "personal_data_in_query", "url_not_allowed"]:
+            self.assertIn(f"`{w}`", t, w)
+        t = self._section("費用")
+        for w in ["快取寫入價", "照扣上限", "本身不收費", "不要對使用者說「不會扣點」", "US$0.005808", "US$0.032"]:
+            self.assertIn(w, t, w)
+
+    def test_capability_snippets(self):
+        """貼用的 Python 範例要能編譯。"""
+        src = open(os.path.join(DOCS, "入門", "平台介面.md"), encoding="utf-8").read()
+        found = dict(re.findall(r"^<!-- cap: (\w+) -->\n\n```python\n(.*?)^```", src, flags=re.S | re.M))
+        self.assertEqual(sorted(found), ["errors", "fetch", "image", "models"])
+        for name, code in found.items():
+            compile(code, name, "exec")
 
     def test_status_has_line_conn(self):
         t = strip(self.read("status.html"))
