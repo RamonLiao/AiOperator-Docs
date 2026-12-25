@@ -1258,6 +1258,21 @@ class BuildSite(unittest.TestCase):
                   "不延續先前的推理", "/v1/capabilities/llm/models", "每次請求最多 5 次", "純文字仍是 60000", "local-dev.html#平台能力表"]:
             self.assertIn(w, t, w)
 
+    def test_default_model_change_notice(self):
+        """預設模型更換不需重新上架就生效（和 16000 的規則相反）：沒寫清楚，已上架項目的行為會在開發商不知情下改變。"""
+        with open(os.path.join(DOCS, "項目開發規格-承包商版.md"), encoding="utf-8") as f:
+            note = next(x for x in f.read().splitlines() if x.startswith("> **v3.11.0**"))
+        for t in (self._section("選模型、推理強度與輸出上限"), note):
+            for w in ["已上架、沒指定 `model` 的項目也自動改用", "不需要重新上架", '`model: "gpt-5.6-luna"` 後上傳新版本']:
+                self.assertIn(w, t, w)
+
+    def test_llm_default_null(self):
+        """default 為 null 時不帶 model 會失敗：寫反了，開發商的退路剛好是必定失敗的那一條。"""
+        t = self._section("選模型、推理強度與輸出上限")
+        for w in ["不帶 `model` 的呼叫會失敗", "從 `models` 挑一個指定", "`models` 是空的代表目前沒有可用的模型", 'body["model"] = ids[0]']:
+            self.assertIn(w, t, w)
+        self.assertNotIn("這時不要帶 `model`", t)
+
     def test_llm_image_section(self):
         t = self._section("看圖")
         for w in ["256 KB", "aiop.upload", "(#檔案存放)", "最多 4 張", "5 MiB", "image/png", "image/jpeg", "每一輪都重複計費", "去掉拍攝資訊"]:
