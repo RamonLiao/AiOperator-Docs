@@ -222,7 +222,7 @@ class BuildSite(unittest.TestCase):
         """v3.8.9：已上架的外部項目，測試、正式兩組金鑰並列在第 4 步。舊文寫「正式金鑰也在取得金鑰那一步」，
         開發商會去第 2 步找不到正式金鑰；舊步驟名「取得金鑰」也與畫面不符。"""
         t = strip(article(self.read("external-flow.html")))
-        for w in ("兩個環境的 API 金鑰", "第 2 步「測試環境金鑰」", "已上架的項目在第 4 步也可以", "兩把就會不同"):
+        for w in ("兩個環境的 API 金鑰", "第 2 步「測試機金鑰」", "已上架的項目在第 4 步也可以", "兩把就會不同"):
             self.assertIn(w, t, w)
         self.assertNotIn("第 2 步「取得金鑰」", t)
         for p in ("ext-files-api.html", "ext-connections-api.html"):
